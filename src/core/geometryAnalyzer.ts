@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import type { GeometryMetrics, VolumeMethod } from '../types/model';
+import type {
+  GeometryMetrics,
+  MultiSelectionMetrics,
+  VolumeMethod
+} from '../types/model';
+import { resolveObjectTag } from './levelClassifier';
 
 const QUANT_SCALE = 1e5; // 0.01 mm precision for vertex welding
 const AREA_EPSILON = 1e-12;
@@ -370,5 +375,86 @@ export function analyzeObjectMetrics(object: THREE.Object3D): GeometryMetrics {
     isWatertight: allWatertight,
     openEdgeCount: totalOpenEdges,
     nonManifoldEdgeCount: totalNonManifoldEdges
+  };
+}
+
+function isDescendantOfAny(
+  candidate: THREE.Object3D,
+  selectedSet: Set<THREE.Object3D>
+): boolean {
+  let curr = candidate.parent;
+  while (curr) {
+    if (selectedSet.has(curr)) return true;
+    curr = curr.parent;
+  }
+  return false;
+}
+
+export function analyzeMultiObjectMetrics(
+  objects: THREE.Object3D[]
+): MultiSelectionMetrics | null {
+  if (objects.length === 0) return null;
+
+  const uniqueSet = new Set(objects);
+  const topObjects = Array.from(uniqueSet).filter(
+    (obj) => !isDescendantOfAny(obj, uniqueSet)
+  );
+  if (topObjects.length === 0) return null;
+
+  const combinedBox = new THREE.Box3();
+  const objBox = new THREE.Box3();
+  let totalVolumeM3 = 0;
+  let closedCount = 0;
+  let boundingBoxCount = 0;
+  const names: string[] = [];
+  const tags = new Set<string>();
+
+  for (const obj of topObjects) {
+    obj.updateWorldMatrix(true, true);
+    objBox.setFromObject(obj);
+    if (!objBox.isEmpty()) {
+      combinedBox.union(objBox);
+    }
+
+    const m = analyzeObjectMetrics(obj);
+    totalVolumeM3 += m.volumeM3;
+    if (m.volumeMethod === 'closed_mesh') closedCount += 1;
+    else boundingBoxCount += 1;
+
+    names.push(m.name);
+    tags.add(resolveObjectTag(obj));
+  }
+
+  const widthMeters = combinedBox.isEmpty()
+    ? 0
+    : Math.max(0, combinedBox.max.x - combinedBox.min.x);
+  const heightMeters = combinedBox.isEmpty()
+    ? 0
+    : Math.max(0, combinedBox.max.y - combinedBox.min.y);
+  const depthMeters = combinedBox.isEmpty()
+    ? 0
+    : Math.max(0, combinedBox.max.z - combinedBox.min.z);
+
+  const volumeMethodSummary: MultiSelectionMetrics['volumeMethodSummary'] =
+    closedCount > 0 && boundingBoxCount > 0
+      ? 'mixed'
+      : closedCount > 0
+        ? 'closed_mesh'
+        : 'bounding_box';
+
+  const commonTag =
+    tags.size === 1 ? Array.from(tags)[0] : resolveObjectTag(topObjects[0]);
+
+  return {
+    count: topObjects.length,
+    names,
+    commonTag,
+    widthMeters,
+    heightMeters,
+    depthMeters,
+    totalVolumeM3,
+    volumeMethodSummary,
+    closedCount,
+    boundingBoxCount
   };
 }

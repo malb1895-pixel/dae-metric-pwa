@@ -3,7 +3,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { ColladaLoader } from 'three/examples/jsm/loaders/ColladaLoader.js';
 import { describe, expect, it } from 'vitest';
-import { analyzeObjectMetrics } from '../core/geometryAnalyzer';
+import { analyzeMultiObjectMetrics, analyzeObjectMetrics } from '../core/geometryAnalyzer';
 import { findObjectByUuid } from '../core/sceneTree';
 
 describe('geometryAnalyzer', () => {
@@ -112,5 +112,50 @@ describe('geometryAnalyzer', () => {
     expect(vidrioMetrics.volumeMethod).toBe('bounding_box');
     expect(vidrioMetrics.isWatertight).toBe(false);
     expect(findObjectByUuid(parsed.scene, losa!.uuid)).toBe(losa);
+  });
+
+  it('sums individual volumes accurately in analyzeMultiObjectMetrics and deduplicates nested objects', () => {
+    const group = new THREE.Group();
+    group.name = 'Grupo_Columnas';
+
+    const col1 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 2.8, 0.4),
+      new THREE.MeshBasicMaterial()
+    );
+    col1.name = 'Columna_Norte';
+    col1.userData.sketchupTag = 'Columnas';
+
+    const col2 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 2.8, 0.4),
+      new THREE.MeshBasicMaterial()
+    );
+    col2.name = 'Columna_Sur';
+    col2.position.set(4.4, 0, 0);
+    col2.userData.sketchupTag = 'Columnas';
+
+    group.add(col1, col2);
+
+    const multi = analyzeMultiObjectMetrics([col1, col2]);
+    expect(multi).not.toBeNull();
+    expect(multi!.count).toBe(2);
+    expect(multi!.commonTag).toBe('Columnas');
+    expect(multi!.totalVolumeM3).toBeCloseTo(0.896, 3);
+    expect(multi!.volumeMethodSummary).toBe('closed_mesh');
+
+    // Deduplicating group + child must not double-count col1
+    const dedup = analyzeMultiObjectMetrics([group, col1]);
+    expect(dedup!.count).toBe(1);
+    expect(dedup!.totalVolumeM3).toBeCloseTo(0.896, 3);
+
+    // Mixed closed + open summary
+    const openQuad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.MeshBasicMaterial()
+    );
+    openQuad.userData.sketchupTag = 'Vidrio';
+    const mixed = analyzeMultiObjectMetrics([col1, openQuad]);
+    expect(mixed!.volumeMethodSummary).toBe('mixed');
+    expect(mixed!.closedCount).toBe(1);
+    expect(mixed!.boundingBoxCount).toBe(1);
   });
 });

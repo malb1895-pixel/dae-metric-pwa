@@ -1,30 +1,34 @@
 import React, { useState } from 'react';
-import {
-  formatArea,
-  formatFileSize,
-  formatLength,
-  formatVolume
-} from '../core/units';
+import { formatLength, formatVolume } from '../core/units';
 import type {
-  DaeAssetMetadata,
   DisplayUnit,
-  GeometryMetrics,
   MeasurementRecord,
-  SceneNodeInfo,
+  ModelLevelGroup,
+  MultiSelectionMetrics,
   SnapType
 } from '../types/model';
 
-export type InspectorTab = 'properties' | 'measurements' | 'tree';
+export type InspectorTab = 'properties' | 'levels' | 'measurements';
 
 interface InspectorPanelProps {
   activeTab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
-  metadata: DaeAssetMetadata | null;
   unit: DisplayUnit;
-  selectedMetrics: GeometryMetrics | null;
-  selectionAncestors: Array<{ uuid: string; name: string; nodeType: 'mesh' | 'group' }>;
-  onSelectByUuid: (uuid: string) => void;
+  selectionMetrics: MultiSelectionMetrics | null;
+  sameTagMatchCount: number;
+  onSelectSameTag: (tag: string) => void;
+  onHideSelected: () => void;
   onClearSelection: () => void;
+  levels: ModelLevelGroup[];
+  selectedUuids: Set<string>;
+  hiddenUuids: Set<string>;
+  multiSelectEnabled: boolean;
+  onSelectByUuid: (uuid: string, additive: boolean) => void;
+  onToggleHideUuid: (uuid: string) => void;
+  onToggleLevelVisibility: (levelId: string) => void;
+  onIsolateLevel: (levelId: string) => void;
+  onIsolateSelected: () => void;
+  onShowAll: () => void;
   measurements: MeasurementRecord[];
   accumulateMeasurements: boolean;
   onToggleAccumulate: (value: boolean) => void;
@@ -33,8 +37,6 @@ interface InspectorPanelProps {
   onDeleteMeasurement: (id: string) => void;
   onClearMeasurements: () => void;
   onFocusMeasurement: (rec: MeasurementRecord) => void;
-  sceneTree: SceneNodeInfo | null;
-  selectedUuid: string | null;
   mobileExpanded: boolean;
   onToggleMobileExpanded: () => void;
 }
@@ -48,12 +50,22 @@ const SNAP_TAG: Record<SnapType, string> = {
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   activeTab,
   onTabChange,
-  metadata,
   unit,
-  selectedMetrics,
-  selectionAncestors,
-  onSelectByUuid,
+  selectionMetrics,
+  sameTagMatchCount,
+  onSelectSameTag,
+  onHideSelected,
   onClearSelection,
+  levels,
+  selectedUuids,
+  hiddenUuids,
+  multiSelectEnabled,
+  onSelectByUuid,
+  onToggleHideUuid,
+  onToggleLevelVisibility,
+  onIsolateLevel,
+  onIsolateSelected,
+  onShowAll,
   measurements,
   accumulateMeasurements,
   onToggleAccumulate,
@@ -62,75 +74,32 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onDeleteMeasurement,
   onClearMeasurements,
   onFocusMeasurement,
-  sceneTree,
-  selectedUuid,
   mobileExpanded,
   onToggleMobileExpanded
 }) => {
-  const [collapsedNodes, setCollapsedNodes] = useState<Set<string>>(() => new Set());
+  const [collapsedLevels, setCollapsedLevels] = useState<Set<string>>(
+    () => new Set()
+  );
 
-  const toggleNode = (uuid: string) => {
-    setCollapsedNodes((prev) => {
+  const toggleLevelCollapse = (levelId: string) => {
+    setCollapsedLevels((prev) => {
       const next = new Set(prev);
-      if (next.has(uuid)) next.delete(uuid);
-      else next.add(uuid);
+      if (next.has(levelId)) next.delete(levelId);
+      else next.add(levelId);
       return next;
     });
   };
 
-  const renderTree = (node: SceneNodeInfo, depth = 0): React.ReactNode => {
-    const hasChildren = node.children.length > 0;
-    const isCollapsed = collapsedNodes.has(node.uuid);
-    const isSelected = selectedUuid === node.uuid;
-
-    return (
-      <div key={node.uuid} className="tree-branch">
-        <div
-          className={`tree-item ${isSelected ? 'is-selected' : ''}`}
-          style={{ paddingLeft: `${8 + depth * 14}px` }}
-        >
-          {hasChildren ? (
-            <button
-              type="button"
-              className="tree-item__toggle"
-              aria-label={isCollapsed ? 'Expandir grupo' : 'Contraer grupo'}
-              onClick={() => toggleNode(node.uuid)}
-            >
-              {isCollapsed ? '▸' : '▾'}
-            </button>
-          ) : (
-            <span className="tree-item__spacer" aria-hidden="true">
-              •
-            </span>
-          )}
-
-          <button
-            type="button"
-            className="tree-item__select"
-            onClick={() => onSelectByUuid(node.uuid)}
-          >
-            <span className={`node-badge node-badge--${node.nodeType}`}>
-              {node.nodeType === 'root'
-                ? 'DAE'
-                : node.nodeType === 'group'
-                  ? 'Grp'
-                  : 'Malla'}
-            </span>
-            <span className="tree-item__name">{node.name}</span>
-          </button>
-        </div>
-
-        {hasChildren &&
-          !isCollapsed &&
-          node.children.map((child) => renderTree(child, depth + 1))}
-      </div>
-    );
-  };
+  const titleSummary = selectionMetrics
+    ? selectionMetrics.count === 1
+      ? selectionMetrics.names[0]
+      : `${selectionMetrics.count} elementos seleccionados`
+    : null;
 
   return (
     <aside
       className={`inspector ${mobileExpanded ? 'is-mobile-expanded' : ''}`}
-      aria-label="Panel de inspección y mediciones"
+      aria-label="Panel de inspección, niveles y mediciones"
     >
       <button
         type="button"
@@ -141,12 +110,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         <span className="inspector__grabber" aria-hidden="true" />
         <span>
           {mobileExpanded
-            ? 'Ocultar panel de características'
-            : selectedMetrics
-              ? `Inspección: ${selectedMetrics.name}`
+            ? 'Ocultar panel'
+            : titleSummary
+              ? titleSummary
               : measurements.length > 0
                 ? `Mediciones (${measurements.length})`
-                : 'Ver propiedades y mediciones'}
+                : 'Ver dimensiones, niveles y medidas'}
         </span>
         <span aria-hidden="true">{mobileExpanded ? '▾' : '▴'}</span>
       </button>
@@ -164,77 +133,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === 'levels'}
+          className={`inspector__tab ${activeTab === 'levels' ? 'is-active' : ''}`}
+          onClick={() => onTabChange('levels')}
+        >
+          Niveles ({levels.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === 'measurements'}
           className={`inspector__tab ${activeTab === 'measurements' ? 'is-active' : ''}`}
           onClick={() => onTabChange('measurements')}
         >
           Mediciones ({measurements.length})
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'tree'}
-          className={`inspector__tab ${activeTab === 'tree' ? 'is-active' : ''}`}
-          onClick={() => onTabChange('tree')}
-        >
-          Árbol
-        </button>
       </div>
 
       <div className="inspector__body">
         {activeTab === 'properties' && (
           <div className="panel-stack">
-            {metadata && (
-              <section className="card" aria-label="Validación de escala DAE">
+            {selectionMetrics ? (
+              <section className="card" aria-label="Dimensiones y volumen">
                 <div className="card__header">
-                  <h3>Archivo y escala DAE</h3>
-                  <span
-                    className={`status-dot status-dot--${
-                      metadata.unitStatus === 'valid' ? 'ok' : 'warn'
-                    }`}
-                  >
-                    {metadata.unitStatus === 'valid' ? 'Validada' : 'Predeterminada'}
-                  </span>
-                </div>
-                <p className="meta-note">{metadata.unitMessage}</p>
-                <dl className="kv-grid">
-                  <div>
-                    <dt>Eje vertical</dt>
-                    <dd>{metadata.upAxis}</dd>
-                  </div>
-                  <div>
-                    <dt>Tamaño</dt>
-                    <dd>{formatFileSize(metadata.fileSizeBytes)}</dd>
-                  </div>
-                  <div>
-                    <dt>Texturas</dt>
-                    <dd>{metadata.resolvedTextureCount} cargadas</dd>
-                  </div>
-                  <div>
-                    <dt>Origen</dt>
-                    <dd>{metadata.authoringTool || 'COLLADA'}</dd>
-                  </div>
-                </dl>
-
-                {metadata.missingTextures.length > 0 && (
-                  <div className="alert alert--warn">
-                    <strong>Texturas no adjuntadas ({metadata.missingTextures.length}):</strong>{' '}
-                    {metadata.missingTextures.slice(0, 4).join(', ')}
-                    {metadata.missingTextures.length > 4 ? '…' : ''}. Se aplicó material neutro offline.
-                  </div>
-                )}
-              </section>
-            )}
-
-            {selectedMetrics ? (
-              <section className="card" aria-label="Características del elemento seleccionado">
-                <div className="card__header">
-                  <div className="selected-heading">
-                    <span className={`node-badge node-badge--${selectedMetrics.nodeType}`}>
-                      {selectedMetrics.nodeType === 'group' ? 'Grupo' : 'Malla'}
-                    </span>
-                    <h3 title={selectedMetrics.name}>{selectedMetrics.name}</h3>
-                  </div>
+                  <h3 title={titleSummary ?? ''}>{titleSummary}</h3>
                   <button
                     type="button"
                     className="btn-link"
@@ -244,88 +166,214 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </button>
                 </div>
 
-                {selectionAncestors.length > 1 && (
-                  <div className="ancestors-bar" aria-label="Jerarquía del elemento">
-                    <span className="ancestors-bar__label">Nivel:</span>
-                    {selectionAncestors.map((anc) => (
-                      <button
-                        key={anc.uuid}
-                        type="button"
-                        className={`ancestor-chip ${anc.uuid === selectedMetrics.uuid ? 'is-current' : ''}`}
-                        onClick={() => onSelectByUuid(anc.uuid)}
-                      >
-                        {anc.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div className="selection-actions">
+                  {selectionMetrics.commonTag && (
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      onClick={() => onSelectSameTag(selectionMetrics.commonTag!)}
+                    >
+                      Misma etiqueta: {selectionMetrics.commonTag} ({sameTagMatchCount})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={onHideSelected}
+                  >
+                    Ocultar
+                  </button>
+                </div>
 
                 <div className="metric-block">
                   <h4>Dimensiones ({unit})</h4>
                   <div className="dims-grid">
                     <div className="dim-box">
                       <span>Ancho (X)</span>
-                      <strong>{formatLength(selectedMetrics.widthMeters, unit)}</strong>
+                      <strong>{formatLength(selectionMetrics.widthMeters, unit)}</strong>
                     </div>
                     <div className="dim-box">
                       <span>Alto (Y)</span>
-                      <strong>{formatLength(selectedMetrics.heightMeters, unit)}</strong>
+                      <strong>{formatLength(selectionMetrics.heightMeters, unit)}</strong>
                     </div>
                     <div className="dim-box">
                       <span>Fondo (Z)</span>
-                      <strong>{formatLength(selectedMetrics.depthMeters, unit)}</strong>
+                      <strong>{formatLength(selectionMetrics.depthMeters, unit)}</strong>
                     </div>
-                  </div>
-                </div>
-
-                <div className="metric-block">
-                  <h4>Área superficial aproximada</h4>
-                  <div className="metric-highlight">
-                    <strong>{formatArea(selectedMetrics.surfaceAreaM2, unit)}</strong>
-                    <span>
-                      {selectedMetrics.triangleCount.toLocaleString('es-ES')} triángulos ·{' '}
-                      {selectedMetrics.meshCount}{' '}
-                      {selectedMetrics.meshCount === 1 ? 'malla' : 'mallas'}
-                    </span>
                   </div>
                 </div>
 
                 <div className="metric-block">
                   <div className="metric-block__row">
-                    <h4>Volumen calculado</h4>
+                    <h4>
+                      {selectionMetrics.count > 1 ? 'Volumen total' : 'Volumen'}
+                    </h4>
                     <span
-                      className={`method-badge method-badge--${selectedMetrics.volumeMethod}`}
+                      className={`method-badge method-badge--${selectionMetrics.volumeMethodSummary}`}
                     >
-                      {selectedMetrics.volumeMethod === 'closed_mesh'
+                      {selectionMetrics.volumeMethodSummary === 'closed_mesh'
                         ? 'Geometría cerrada'
-                        : 'Caja envolvente'}
+                        : selectionMetrics.volumeMethodSummary === 'mixed'
+                          ? 'Mixto'
+                          : 'Caja envolvente'}
                     </span>
                   </div>
                   <div className="metric-highlight">
-                    <strong>{formatVolume(selectedMetrics.volumeM3, unit)}</strong>
-                    <span className="method-label">{selectedMetrics.volumeMethodLabel}</span>
+                    <strong>{formatVolume(selectionMetrics.totalVolumeM3, unit)}</strong>
                   </div>
-                  <p className="method-detail">{selectedMetrics.volumeMethodDetail}</p>
                 </div>
-
-                <dl className="kv-grid kv-grid--compact">
-                  <div>
-                    <dt>Identificador</dt>
-                    <dd>{selectedMetrics.id}</dd>
-                  </div>
-                  <div>
-                    <dt>Vértices únicos</dt>
-                    <dd>{selectedMetrics.vertexCount.toLocaleString('es-ES')}</dd>
-                  </div>
-                </dl>
               </section>
             ) : (
               <section className="empty-card">
-                <h3>Ningún objeto seleccionado</h3>
+                <h3>Ningún elemento seleccionado</h3>
                 <p>
-                  Toca o haz clic sobre cualquier objeto, muro o grupo del modelo 3D (o elígelo en la pestaña <strong>Árbol</strong>) para inspeccionar sus dimensiones, área superficial y volumen sin modificar el modelo.
+                  Toca o haz clic en cualquier elemento del modelo (o activa <strong>Multi</strong> para seleccionar varios) y verás sus <strong>dimensiones</strong> y <strong>volumen</strong>.
                 </p>
               </section>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'levels' && (
+          <div className="panel-stack">
+            <div className="levels-toolbar">
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                disabled={selectedUuids.size === 0}
+                onClick={onIsolateSelected}
+              >
+                Ver solo seleccionados
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                disabled={hiddenUuids.size === 0}
+                onClick={onShowAll}
+              >
+                Mostrar todos
+              </button>
+            </div>
+
+            {levels.length === 0 ? (
+              <div className="empty-card">
+                <h3>Sin niveles detectados</h3>
+                <p>Importa un archivo .dae para listar sus niveles y objetos.</p>
+              </div>
+            ) : (
+              <div className="levels-list">
+                {levels.map((lvl) => {
+                  const isCollapsed = collapsedLevels.has(lvl.id);
+                  const visibleCount = lvl.objects.filter(
+                    (o) => !hiddenUuids.has(o.uuid)
+                  ).length;
+                  const allHidden = visibleCount === 0;
+
+                  return (
+                    <section key={lvl.id} className="level-card">
+                      <div className="level-card__header">
+                        <button
+                          type="button"
+                          className="tree-item__toggle"
+                          aria-label={
+                            isCollapsed ? 'Expandir nivel' : 'Contraer nivel'
+                          }
+                          onClick={() => toggleLevelCollapse(lvl.id)}
+                        >
+                          {isCollapsed ? '▸' : '▾'}
+                        </button>
+
+                        <button
+                          type="button"
+                          className="level-card__title"
+                          onClick={() => toggleLevelCollapse(lvl.id)}
+                        >
+                          <strong>{lvl.name}</strong>
+                          <span>
+                            {visibleCount}/{lvl.objects.length}
+                          </span>
+                        </button>
+
+                        <div className="level-card__actions">
+                          <button
+                            type="button"
+                            className="btn-link"
+                            title="Ver únicamente este nivel"
+                            onClick={() => onIsolateLevel(lvl.id)}
+                          >
+                            Solo
+                          </button>
+                          <button
+                            type="button"
+                            className={`eye-btn ${allHidden ? 'is-off' : ''}`}
+                            title={
+                              allHidden
+                                ? 'Mostrar elementos del nivel'
+                                : 'Ocultar elementos del nivel'
+                            }
+                            onClick={() => onToggleLevelVisibility(lvl.id)}
+                          >
+                            {allHidden ? 'Oculto' : 'Visible'}
+                          </button>
+                        </div>
+                      </div>
+
+                      {!isCollapsed && (
+                        <ul className="level-objects">
+                          {lvl.objects.map((obj) => {
+                            const isHidden = hiddenUuids.has(obj.uuid);
+                            const isSelected = selectedUuids.has(obj.uuid);
+                            return (
+                              <li
+                                key={obj.uuid}
+                                className={`level-object ${isSelected ? 'is-selected' : ''} ${isHidden ? 'is-hidden-item' : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  className="level-object__name"
+                                  onClick={(e) =>
+                                    onSelectByUuid(
+                                      obj.uuid,
+                                      multiSelectEnabled ||
+                                        e.ctrlKey ||
+                                        e.metaKey ||
+                                        e.shiftKey
+                                    )
+                                  }
+                                >
+                                  {obj.name}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="tag-chip"
+                                  title={`Seleccionar todos con etiqueta ${obj.tag}`}
+                                  onClick={() => onSelectSameTag(obj.tag)}
+                                >
+                                  {obj.tag}
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className={`eye-btn ${isHidden ? 'is-off' : ''}`}
+                                  title={
+                                    isHidden
+                                      ? 'Mostrar elemento'
+                                      : 'Ocultar elemento'
+                                  }
+                                  onClick={() => onToggleHideUuid(obj.uuid)}
+                                >
+                                  {isHidden ? 'Ver' : 'Ocultar'}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
@@ -371,7 +419,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <div className="empty-card">
                 <h3>Sin mediciones registradas</h3>
                 <p>
-                  Activa la herramienta <strong>Medir</strong> y selecciona dos puntos sobre esquinas, aristas o superficies del modelo para obtener la distancia exacta.
+                  Activa <strong>Medir</strong> y arrastra el dedo (o haz clic en dos puntos) sobre el modelo para obtener la distancia exacta.
                 </p>
               </div>
             ) : (
@@ -415,21 +463,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </li>
                 ))}
               </ul>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'tree' && (
-          <div className="panel-stack">
-            {sceneTree ? (
-              <div className="tree-container" role="tree">
-                {renderTree(sceneTree)}
-              </div>
-            ) : (
-              <div className="empty-card">
-                <h3>Árbol vacío</h3>
-                <p>Importa un archivo .dae para explorar sus grupos y mallas.</p>
-              </div>
             )}
           </div>
         )}

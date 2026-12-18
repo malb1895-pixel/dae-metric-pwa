@@ -1,11 +1,22 @@
 import React from 'react';
-import type { CameraPreset, InteractionMode } from '../types/model';
+import type { CameraMode, CameraPreset, InteractionMode } from '../types/model';
 
 interface ToolbarProps {
   mode: InteractionMode;
   onModeChange: (mode: InteractionMode) => void;
+  multiSelectEnabled: boolean;
+  onToggleMultiSelect: () => void;
+  measureDragEnabled: boolean;
+  onToggleMeasureDrag: () => void;
   snapEnabled: boolean;
   onToggleSnap: () => void;
+  cameraMode: CameraMode;
+  onToggleCameraMode: () => void;
+  placingStationaryPoint: boolean;
+  onTogglePlacingStationaryPoint: () => void;
+  onMoveStationaryToInterior: () => void;
+  hiddenCount: number;
+  onShowAll: () => void;
   gridVisible: boolean;
   onToggleGrid: () => void;
   shadowsEnabled: boolean;
@@ -17,8 +28,19 @@ interface ToolbarProps {
 export const Toolbar: React.FC<ToolbarProps> = ({
   mode,
   onModeChange,
+  multiSelectEnabled,
+  onToggleMultiSelect,
+  measureDragEnabled,
+  onToggleMeasureDrag,
   snapEnabled,
   onToggleSnap,
+  cameraMode,
+  onToggleCameraMode,
+  placingStationaryPoint,
+  onTogglePlacingStationaryPoint,
+  onMoveStationaryToInterior,
+  hiddenCount,
+  onShowAll,
   gridVisible,
   onToggleGrid,
   shadowsEnabled,
@@ -47,6 +69,18 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <span>Seleccionar</span>
         </button>
 
+        {mode === 'select' && (
+          <button
+            type="button"
+            className={`tool-btn ${multiSelectEnabled ? 'is-active-subtle' : ''}`}
+            aria-pressed={multiSelectEnabled}
+            title="Activar selección múltiple con toque o clic"
+            onClick={onToggleMultiSelect}
+          >
+            <span>Multi</span>
+          </button>
+        )}
+
         <button
           type="button"
           className={`tool-btn ${mode === 'measure' ? 'is-active' : ''}`}
@@ -71,6 +105,18 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <span>Medir</span>
         </button>
 
+        {mode === 'measure' && (
+          <button
+            type="button"
+            className={`tool-btn ${measureDragEnabled ? 'is-active-subtle' : ''}`}
+            aria-pressed={measureDragEnabled}
+            title="Arrastrar el dedo para proponer inicio y fin de medida"
+            onClick={onToggleMeasureDrag}
+          >
+            <span>Arrastrar</span>
+          </button>
+        )}
+
         <button
           type="button"
           className={`tool-btn ${snapEnabled ? 'is-snap-on' : ''}`}
@@ -90,6 +136,64 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <span>Imán</span>
         </button>
       </div>
+
+      <span className="toolbar__divider" aria-hidden="true" />
+
+      <div className="toolbar__group">
+        <button
+          type="button"
+          className={`tool-btn ${cameraMode === 'stationary' ? 'is-active' : ''}`}
+          aria-pressed={cameraMode === 'stationary'}
+          title="Vista estacionaria: girar desde un punto fijo hacia cualquier lado (V)"
+          onClick={onToggleCameraMode}
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
+            <path
+              d="M3 12C5.5 7.5 8.5 5.5 12 5.5C15.5 5.5 18.5 7.5 21 12C18.5 16.5 15.5 18.5 12 18.5C8.5 18.5 5.5 16.5 3 12Z"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            />
+          </svg>
+          <span>Estacionaria</span>
+        </button>
+
+        {cameraMode === 'stationary' && (
+          <>
+            <button
+              type="button"
+              className={`tool-btn ${placingStationaryPoint ? 'is-snap-on' : ''}`}
+              aria-pressed={placingStationaryPoint}
+              title="Toca una superficie para fijar el punto de cámara estacionaria"
+              onClick={onTogglePlacingStationaryPoint}
+            >
+              <span>Fijar punto</span>
+            </button>
+            <button
+              type="button"
+              className="tool-btn tool-btn--compact"
+              title="Ubicar cámara estacionaria en el centro del modelo"
+              onClick={onMoveStationaryToInterior}
+            >
+              <span>Centro</span>
+            </button>
+          </>
+        )}
+      </div>
+
+      {hiddenCount > 0 && (
+        <>
+          <span className="toolbar__divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="tool-btn is-warn-pill"
+            title="Mostrar todos los elementos ocultos (Shift+H)"
+            onClick={onShowAll}
+          >
+            <span>Mostrar ({hiddenCount})</span>
+          </button>
+        </>
+      )}
 
       <span className="toolbar__divider" aria-hidden="true" />
 

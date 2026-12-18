@@ -134,3 +134,45 @@ export function buildAssetMetadata(
     ...extra
   };
 }
+
+/**
+ * Extracts SketchUp Tag / Layer names declared via COLLADA <node layer="..."> attributes,
+ * propagating parent node layers to children that do not specify an explicit layer.
+ */
+export function extractNodeTagsFromXml(xmlText: string): Map<string, string> {
+  const tagMap = new Map<string, string>();
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    return tagMap;
+  }
+
+  const visitNode = (el: Element, inheritedLayer: string | null) => {
+    const rawLayer = el.getAttribute('layer')?.trim() || '';
+    const effectiveLayer = rawLayer || inheritedLayer;
+
+    if (effectiveLayer) {
+      const id = el.getAttribute('id')?.trim();
+      const name = el.getAttribute('name')?.trim();
+      if (id && !tagMap.has(id)) tagMap.set(id, effectiveLayer);
+      if (name && !tagMap.has(name)) tagMap.set(name, effectiveLayer);
+    }
+
+    for (const child of Array.from(el.children)) {
+      if (child.localName === 'node') {
+        visitNode(child, effectiveLayer);
+      }
+    }
+  };
+
+  const visualScenes = doc.querySelectorAll('library_visual_scenes > visual_scene');
+  for (const vs of Array.from(visualScenes)) {
+    for (const child of Array.from(vs.children)) {
+      if (child.localName === 'node') {
+        visitNode(child, null);
+      }
+    }
+  }
+
+  return tagMap;
+}

@@ -1141,3 +1141,246 @@ input:focus-visible {
     background: #cbd5e1;
   }
 }
+
+/* Added controls: Multi-select, Tags, Levels, Hide/Show, History, Drag-Measure */
+.snap-badge--drag {
+  background: #ea580c;
+}
+
+.tool-btn.is-warn-pill {
+  background: var(--warn-soft);
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.method-badge--mixed {
+  background: var(--accent-soft);
+  color: #0369a1;
+}
+
+/* Levels Tab */
+.levels-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.levels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.level-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.level-card__header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: #f1f5f9;
+  border-bottom: 1px solid var(--border);
+}
+
+.level-card__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.level-card__title strong {
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level-card__title span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.level-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.level-objects {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.level-object {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--bg-surface);
+  border: 1px solid transparent;
+}
+
+.level-object.is-selected {
+  background: var(--accent-soft);
+  border-color: #7dd3fc;
+}
+
+.level-object.is-hidden-item {
+  opacity: 0.55;
+}
+
+.level-object__name {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 2px;
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tag-chip {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tag-chip:hover {
+  background: var(--accent-soft);
+  color: #0369a1;
+  border-color: #7dd3fc;
+}
+
+.eye-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.eye-btn.is-off {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: #fde68a;
+}
+
+/* Modal history list */
+.modal-card--scrollable {
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+
+.history-section {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+}
+
+.history-section__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.history-section__header h3 {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.history-item.is-active {
+  border-color: var(--accent);
+  background: #f0f9ff;
+}
+
+.history-item__info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.history-item__info strong {
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-item__info span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.history-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}

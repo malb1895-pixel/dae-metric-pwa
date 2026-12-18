@@ -4,14 +4,17 @@ import type {
   DaeAssetMetadata,
   LoadProgress,
   LocalFileEntry,
+  ModelLevelGroup,
   SceneNodeInfo
 } from '../types/model';
 import {
   buildAssetMetadata,
+  extractNodeTagsFromXml,
   parseDaeHeader,
   sanitizeDaeUnitXml
 } from './daeMetadata';
 import { partitionImportFiles } from './fileIntake';
+import { classifyModelLevels, resolveObjectTag } from './levelClassifier';
 import { buildSceneTree } from './sceneTree';
 import { LocalTextureResolver } from './textureResolver';
 
@@ -19,6 +22,7 @@ export interface LoadedDaeModel {
   root: THREE.Object3D;
   metadata: DaeAssetMetadata;
   tree: SceneNodeInfo;
+  levels: ModelLevelGroup[];
   dispose: () => void;
 }
 
@@ -45,7 +49,10 @@ function disposeThreeHierarchy(root: THREE.Object3D): void {
   });
 }
 
-function prepareReadOnlyScene(root: THREE.Object3D): number {
+function prepareReadOnlyScene(
+  root: THREE.Object3D,
+  nodeTagMap: Map<string, string>
+): number {
   let meshCount = 0;
   let autoIndex = 0;
 
@@ -56,6 +63,19 @@ function prepareReadOnlyScene(root: THREE.Object3D): number {
       obj.name = (obj as THREE.Mesh).isMesh
         ? `Malla_${autoIndex}`
         : `Grupo_${autoIndex}`;
+    }
+
+    const xmlTag = obj.name ? nodeTagMap.get(obj.name.trim()) : undefined;
+    const parentTag =
+      obj.parent && obj.parent !== root
+        ? (obj.parent.userData?.sketchupTag as string | undefined)
+        : undefined;
+    if (xmlTag) {
+      obj.userData.sketchupTag = xmlTag;
+    } else if (parentTag) {
+      obj.userData.sketchupTag = parentTag;
+    } else if (obj !== root) {
+      obj.userData.sketchupTag = resolveObjectTag(obj);
     }
 
     const mesh = obj as THREE.Mesh;
@@ -93,6 +113,7 @@ async function parseDaeXml(
 ): Promise<LoadedDaeModel> {
   onProgress?.({ stage: 'Validando cabecera y unidades COLLADA…', percent: 30 });
   const header = parseDaeHeader(xmlText);
+  const nodeTagMap = extractNodeTagsFromXml(xmlText);
   const sanitizedXml = sanitizeDaeUnitXml(xmlText, header);
 
   onProgress?.({ stage: 'Indexando texturas locales…', percent: 45 });
@@ -130,7 +151,7 @@ async function parseDaeXml(
   const root = parsed.scene;
   root.name = root.name?.trim() || fileName.replace(/\.dae$/i, '');
 
-  const meshCount = prepareReadOnlyScene(root);
+  const meshCount = prepareReadOnlyScene(root, nodeTagMap);
   if (meshCount === 0) {
     resolver.dispose();
     disposeThreeHierarchy(root);
@@ -140,6 +161,7 @@ async function parseDaeXml(
   }
 
   const tree = buildSceneTree(root);
+  const levels = classifyModelLevels(root);
   const metadata = Object.freeze(
     buildAssetMetadata(header, {
       fileName,
@@ -156,6 +178,7 @@ async function parseDaeXml(
     root,
     metadata,
     tree,
+    levels,
     dispose: () => {
       resolver.dispose();
       disposeThreeHierarchy(root);
@@ -163,10 +186,17 @@ async function parseDaeXml(
   };
 }
 
-export async function loadDaeFromFiles(
+export interface ImportedFilesLoadResult {
+  model: LoadedDaeModel;
+  primaryFile: File;
+  xmlText: string;
+  textureFiles: LocalFileEntry[];
+}
+
+export async function loadDaeFromFilesDetailed(
   entries: LocalFileEntry[],
   onProgress?: (progress: LoadProgress) => void
-): Promise<LoadedDaeModel> {
+): Promise<ImportedFilesLoadResult> {
   if (entries.length === 0) {
     throw new Error('No se seleccionaron archivos para importar.');
   }
@@ -182,12 +212,46 @@ export async function loadDaeFromFiles(
   onProgress?.({ stage: `Leyendo ${primaryDae.name}…`, percent: 15 });
   const xmlText = await primaryDae.text();
 
-  return parseDaeXml(
+  const model = await parseDaeXml(
     xmlText,
     primaryDae.name,
     primaryDae.size,
     textureFiles,
     false,
+    onProgress
+  );
+
+  return {
+    model,
+    primaryFile: primaryDae,
+    xmlText,
+    textureFiles
+  };
+}
+
+export async function loadDaeFromFiles(
+  entries: LocalFileEntry[],
+  onProgress?: (progress: LoadProgress) => void
+): Promise<LoadedDaeModel> {
+  const { model } = await loadDaeFromFilesDetailed(entries, onProgress);
+  return model;
+}
+
+export async function loadDaeFromXmlAndTextures(
+  xmlText: string,
+  fileName: string,
+  fileSizeBytes: number,
+  textureFiles: LocalFileEntry[],
+  isDemoModel = false,
+  onProgress?: (progress: LoadProgress) => void
+): Promise<LoadedDaeModel> {
+  onProgress?.({ stage: `Abriendo ${fileName} desde historial…`, percent: 15 });
+  return parseDaeXml(
+    xmlText,
+    fileName,
+    fileSizeBytes,
+    textureFiles,
+    isDemoModel,
     onProgress
   );
 }

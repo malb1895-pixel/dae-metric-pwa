@@ -6,6 +6,7 @@ interface TopBarProps {
   unit: DisplayUnit;
   onUnitChange: (unit: DisplayUnit) => void;
   onOpenImport: () => void;
+  historyCount: number;
   offlineReady: boolean;
   isOffline: boolean;
   canInstallPwa: boolean;
@@ -19,6 +20,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   unit,
   onUnitChange,
   onOpenImport,
+  historyCount,
   offlineReady,
   isOffline,
   canInstallPwa,
@@ -113,7 +115,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="btn btn--primary"
           onClick={onOpenImport}
         >
-          Importar DAE
+          {historyCount > 0 ? `Importar / Historial (${historyCount})` : 'Importar DAE'}
         </button>
       </div>
     </header>

@@ -2,6 +2,8 @@ export type DisplayUnit = 'm' | 'cm' | 'mm';
 
 export type InteractionMode = 'select' | 'measure';
 
+export type CameraMode = 'orbit' | 'stationary';
+
 export type CameraPreset = 'iso' | 'top' | 'front' | 'right';
 
 export type DaeUnitStatus =
@@ -92,4 +94,42 @@ export interface LoadProgress {
 export interface LocalFileEntry {
   file: File;
   relativePath: string;
+}
+
+export interface SavedModelSummary {
+  id: string;
+  fileName: string;
+  importedAt: number;
+  lastOpenedAt: number;
+  fileSizeBytes: number;
+  textureCount: number;
+}
+
+export interface MultiSelectionMetrics {
+  count: number;
+  names: string[];
+  commonTag: string | null;
+  widthMeters: number;
+  heightMeters: number;
+  depthMeters: number;
+  totalVolumeM3: number;
+  volumeMethodSummary: 'closed_mesh' | 'bounding_box' | 'mixed';
+  closedCount: number;
+  boundingBoxCount: number;
+}
+
+export interface LevelObjectItem {
+  uuid: string;
+  name: string;
+  tag: string;
+  levelId: string;
+  minY: number;
+}
+
+export interface ModelLevelGroup {
+  id: string;
+  name: string;
+  minY: number;
+  maxY: number;
+  objects: LevelObjectItem[];
 }

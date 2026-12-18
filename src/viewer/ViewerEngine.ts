@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { findBestSnapPoint } from '../core/snapEngine';
 import type {
+  CameraMode,
   CameraPreset,
   MeasurementRecord,
   ProjectedLabel,
@@ -46,6 +47,13 @@ export class ViewerEngine {
   private measurements: MeasurementRecord[] = [];
   private pendingPointA: [number, number, number] | null = null;
   private hoverSnap: SnapResult | null = null;
+  private proposedStartSnap: SnapResult | null = null;
+  private proposedEndSnap: SnapResult | null = null;
+
+  private cameraMode: CameraMode = 'orbit';
+  private stationaryYaw = 0;
+  private stationaryPitch = 0;
+  private hiddenUuids = new Set<string>();
 
   private readonly markerSphereGeo = new THREE.SphereGeometry(1, 20, 16);
   private readonly markerMatA = new THREE.MeshBasicMaterial({
@@ -305,12 +313,118 @@ export class ViewerEngine {
     }
 
     this.controls.target.copy(c);
-    this.controls.update();
+    if (this.cameraMode === 'stationary') {
+      this.syncStationaryAnglesFromCamera();
+    } else {
+      this.controls.update();
+    }
+    this.lastLabelSignature = '';
+  }
+
+  private syncStationaryAnglesFromCamera(): void {
+    const euler = new THREE.Euler(0, 0, 0, 'YXZ').setFromQuaternion(
+      this.camera.quaternion,
+      'YXZ'
+    );
+    this.stationaryYaw = euler.y;
+    this.stationaryPitch = THREE.MathUtils.clamp(
+      euler.x,
+      -Math.PI * 0.47,
+      Math.PI * 0.47
+    );
+  }
+
+  setCameraMode(mode: CameraMode): void {
+    if (this.cameraMode === mode) return;
+    this.cameraMode = mode;
+
+    if (mode === 'stationary') {
+      this.controls.enabled = false;
+      this.syncStationaryAnglesFromCamera();
+      this.camera.fov = 55;
+      this.camera.updateProjectionMatrix();
+    } else {
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(
+        this.camera.quaternion
+      );
+      const dist = Math.max(
+        1,
+        this.camera.position.distanceTo(this.modelCenter) * 0.65
+      );
+      this.controls.target.copy(this.camera.position).addScaledVector(forward, dist);
+      this.camera.fov = 45;
+      this.camera.updateProjectionMatrix();
+      this.controls.enabled = true;
+      this.controls.update();
+    }
+    this.lastLabelSignature = '';
+  }
+
+  setControlsEnabled(enabled: boolean): void {
+    if (this.cameraMode === 'orbit') {
+      this.controls.enabled = enabled;
+    }
+  }
+
+  rotateStationary(deltaX: number, deltaY: number): void {
+    if (this.cameraMode !== 'stationary') return;
+    const sensitivity = 0.0038;
+    this.stationaryYaw -= deltaX * sensitivity;
+    this.stationaryPitch = THREE.MathUtils.clamp(
+      this.stationaryPitch - deltaY * sensitivity,
+      -Math.PI * 0.47,
+      Math.PI * 0.47
+    );
+    const euler = new THREE.Euler(
+      this.stationaryPitch,
+      this.stationaryYaw,
+      0,
+      'YXZ'
+    );
+    this.camera.quaternion.setFromEuler(euler);
+    this.lastLabelSignature = '';
+  }
+
+  zoomStationaryFov(deltaFov: number): void {
+    if (this.cameraMode !== 'stationary') return;
+    this.camera.fov = THREE.MathUtils.clamp(this.camera.fov + deltaFov, 20, 90);
+    this.camera.updateProjectionMatrix();
+    this.lastLabelSignature = '';
+  }
+
+  setStationaryPosition(point: [number, number, number], eyeHeight = 1.65): void {
+    this.camera.position.set(point[0], point[1] + eyeHeight, point[2]);
+    if (this.cameraMode === 'stationary') {
+      const euler = new THREE.Euler(
+        this.stationaryPitch,
+        this.stationaryYaw,
+        0,
+        'YXZ'
+      );
+      this.camera.quaternion.setFromEuler(euler);
+    }
+    this.lastLabelSignature = '';
+  }
+
+  moveStationaryToInterior(): void {
+    const eyeY = this.modelMinY + Math.min(1.65, Math.max(0.6, this.modelRadius * 0.5));
+    this.camera.position.set(this.modelCenter.x, eyeY, this.modelCenter.z);
+    if (this.cameraMode === 'stationary') {
+      this.stationaryPitch = 0;
+      const euler = new THREE.Euler(0, this.stationaryYaw, 0, 'YXZ');
+      this.camera.quaternion.setFromEuler(euler);
+    }
     this.lastLabelSignature = '';
   }
 
   focusOnPoint(point: [number, number, number]): void {
     const target = new THREE.Vector3(...point);
+    if (this.cameraMode === 'stationary') {
+      this.camera.lookAt(target);
+      this.syncStationaryAnglesFromCamera();
+      this.lastLabelSignature = '';
+      return;
+    }
     const offset = this.camera.position.clone().sub(this.controls.target);
     this.controls.target.copy(target);
     this.camera.position.copy(target).add(offset);
@@ -341,28 +455,43 @@ export class ViewerEngine {
     }
   }
 
-  setSelectedObject(object: THREE.Object3D | null): void {
-    this.clearSelectionOverlay();
-    if (!object) return;
-
-    object.updateWorldMatrix(true, true);
-    object.traverse((node) => {
-      const mesh = node as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.geometry) return;
-
-      const overlayMesh = new THREE.Mesh(mesh.geometry, this.selectionFillMat);
-      overlayMesh.matrixAutoUpdate = false;
-      overlayMesh.matrix.copy(mesh.matrixWorld);
-      overlayMesh.renderOrder = 10;
-      this.selectionOverlayGroup.add(overlayMesh);
-
-      const edgesGeo = new THREE.EdgesGeometry(mesh.geometry, 15);
-      const edgeLines = new THREE.LineSegments(edgesGeo, this.selectionEdgeMat);
-      edgeLines.matrixAutoUpdate = false;
-      edgeLines.matrix.copy(mesh.matrixWorld);
-      edgeLines.renderOrder = 11;
-      this.selectionOverlayGroup.add(edgeLines);
+  setHiddenUuids(hiddenUuids: Set<string>): void {
+    this.hiddenUuids = new Set(hiddenUuids);
+    if (!this.currentModelRoot) return;
+    this.currentModelRoot.traverse((obj) => {
+      if (obj === this.currentModelRoot) return;
+      obj.visible = !this.hiddenUuids.has(obj.uuid);
     });
+  }
+
+  setSelectedObjects(objects: THREE.Object3D[]): void {
+    this.clearSelectionOverlay();
+    if (!objects || objects.length === 0) return;
+
+    const visitedMeshes = new Set<string>();
+    for (const object of objects) {
+      object.updateWorldMatrix(true, true);
+      object.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.geometry) return;
+        if (!this.isObjectVisibleInTree(mesh)) return;
+        if (visitedMeshes.has(mesh.uuid)) return;
+        visitedMeshes.add(mesh.uuid);
+
+        const overlayMesh = new THREE.Mesh(mesh.geometry, this.selectionFillMat);
+        overlayMesh.matrixAutoUpdate = false;
+        overlayMesh.matrix.copy(mesh.matrixWorld);
+        overlayMesh.renderOrder = 10;
+        this.selectionOverlayGroup.add(overlayMesh);
+
+        const edgesGeo = new THREE.EdgesGeometry(mesh.geometry, 15);
+        const edgeLines = new THREE.LineSegments(edgesGeo, this.selectionEdgeMat);
+        edgeLines.matrixAutoUpdate = false;
+        edgeLines.matrix.copy(mesh.matrixWorld);
+        edgeLines.renderOrder = 11;
+        this.selectionOverlayGroup.add(edgeLines);
+      });
+    }
   }
 
   setMeasurements(records: MeasurementRecord[]): void {
@@ -379,6 +508,13 @@ export class ViewerEngine {
 
   setHoverSnap(snap: SnapResult | null): void {
     this.hoverSnap = snap;
+    this.rebuildPreviewGroup();
+    this.lastLabelSignature = '';
+  }
+
+  setProposedMeasurement(start: SnapResult | null, end: SnapResult | null): void {
+    this.proposedStartSnap = start;
+    this.proposedEndSnap = end;
     this.rebuildPreviewGroup();
     this.lastLabelSignature = '';
   }
@@ -422,6 +558,33 @@ export class ViewerEngine {
       }
     }
 
+    if (this.proposedStartSnap) {
+      const pA = new THREE.Vector3(...this.proposedStartSnap.point);
+      const markerA = new THREE.Mesh(this.markerSphereGeo, this.markerMatA);
+      markerA.position.copy(pA);
+      markerA.renderOrder = 1000;
+      markerA.userData.isDynamicMarker = true;
+      markerA.userData.scaleMultiplier = 1.25;
+      this.previewGroup.add(markerA);
+
+      if (this.proposedEndSnap) {
+        const pB = new THREE.Vector3(...this.proposedEndSnap.point);
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([pA, pB]);
+        const previewLine = new THREE.Line(lineGeo, this.linePreviewMat);
+        previewLine.renderOrder = 998;
+        this.previewGroup.add(previewLine);
+
+        this.hoverMat.color.setHex(SNAP_COLORS[this.proposedEndSnap.type]);
+        const markerB = new THREE.Mesh(this.markerSphereGeo, this.hoverMat);
+        markerB.position.copy(pB);
+        markerB.renderOrder = 1000;
+        markerB.userData.isDynamicMarker = true;
+        markerB.userData.scaleMultiplier = 1.25;
+        this.previewGroup.add(markerB);
+      }
+      return;
+    }
+
     if (this.pendingPointA) {
       const pA = new THREE.Vector3(...this.pendingPointA);
       const markerA = new THREE.Mesh(this.markerSphereGeo, this.markerMatA);
@@ -450,6 +613,17 @@ export class ViewerEngine {
     }
   }
 
+  private isObjectVisibleInTree(obj: THREE.Object3D): boolean {
+    let curr: THREE.Object3D | null = obj;
+    while (curr && curr !== this.currentModelRoot) {
+      if (!curr.visible || this.hiddenUuids.has(curr.uuid)) {
+        return false;
+      }
+      curr = curr.parent;
+    }
+    return true;
+  }
+
   raycastMesh(clientX: number, clientY: number): THREE.Intersection | null {
     if (!this.currentModelRoot) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -461,7 +635,7 @@ export class ViewerEngine {
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
     const hits = this.raycaster.intersectObject(this.currentModelRoot, true);
     for (const hit of hits) {
-      if ((hit.object as THREE.Mesh).isMesh && hit.object.visible) {
+      if ((hit.object as THREE.Mesh).isMesh && this.isObjectVisibleInTree(hit.object)) {
         return hit;
       }
     }
@@ -471,7 +645,8 @@ export class ViewerEngine {
   snapAtClientPos(
     clientX: number,
     clientY: number,
-    snapEnabled: boolean
+    snapEnabled: boolean,
+    snapRadiusPx = 16
   ): SnapResult | null {
     const hit = this.raycastMesh(clientX, clientY);
     if (!hit) return null;
@@ -482,7 +657,7 @@ export class ViewerEngine {
       rect.width,
       rect.height,
       snapEnabled,
-      16
+      snapRadiusPx
     );
   }
 
@@ -528,7 +703,13 @@ export class ViewerEngine {
     for (const m of this.measurements) {
       addProjected(m.id, m.pointA, m.pointB);
     }
-    if (this.pendingPointA && this.hoverSnap) {
+    if (this.proposedStartSnap && this.proposedEndSnap) {
+      addProjected(
+        '__preview__',
+        this.proposedStartSnap.point,
+        this.proposedEndSnap.point
+      );
+    } else if (this.pendingPointA && this.hoverSnap) {
       addProjected('__preview__', this.pendingPointA, this.hoverSnap.point);
     }
 
@@ -543,7 +724,9 @@ export class ViewerEngine {
     const tick = () => {
       if (this.disposed) return;
       this.animFrameId = requestAnimationFrame(tick);
-      this.controls.update();
+      if (this.cameraMode === 'orbit') {
+        this.controls.update();
+      }
       this.updateDynamicMarkerScales();
       this.renderer.render(this.scene, this.camera);
       this.projectMidpoints();

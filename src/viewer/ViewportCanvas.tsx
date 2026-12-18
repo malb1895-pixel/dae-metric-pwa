@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { formatLengthCompact } from '../core/units';
 import type {
+  CameraMode,
   CameraPreset,
   DisplayUnit,
   InteractionMode,
@@ -16,20 +17,29 @@ export interface ViewportCanvasHandle {
   frameModel: () => void;
   setCameraPreset: (preset: CameraPreset) => void;
   focusOnPoint: (point: [number, number, number]) => void;
+  setStationaryPosition: (point: [number, number, number]) => void;
+  moveStationaryToInterior: () => void;
 }
 
 interface ViewportCanvasProps {
   modelRoot: THREE.Object3D | null;
-  selectedObject: THREE.Object3D | null;
+  selectedObjects: THREE.Object3D[];
+  hiddenUuids: Set<string>;
   mode: InteractionMode;
+  cameraMode: CameraMode;
+  placingStationaryPoint: boolean;
+  multiSelectEnabled: boolean;
+  measureDragEnabled: boolean;
   snapEnabled: boolean;
   gridVisible: boolean;
   shadowsEnabled: boolean;
   unit: DisplayUnit;
   measurements: MeasurementRecord[];
   pendingPointA: [number, number, number] | null;
-  onSelectObject: (obj: THREE.Object3D | null) => void;
+  onSelectObject: (obj: THREE.Object3D | null, additive: boolean) => void;
   onMeasureTap: (snap: SnapResult | null) => void;
+  onCompleteMeasurement: (start: SnapResult, end: SnapResult) => void;
+  onPlaceStationaryPoint: (point: [number, number, number]) => void;
 }
 
 const SNAP_LABELS: Record<SnapType, string> = {
@@ -44,8 +54,13 @@ export const ViewportCanvas = React.forwardRef<
 >(function ViewportCanvas(
   {
     modelRoot,
-    selectedObject,
+    selectedObjects,
+    hiddenUuids,
     mode,
+    cameraMode,
+    placingStationaryPoint,
+    multiSelectEnabled,
+    measureDragEnabled,
     snapEnabled,
     gridVisible,
     shadowsEnabled,
@@ -53,7 +68,9 @@ export const ViewportCanvas = React.forwardRef<
     measurements,
     pendingPointA,
     onSelectObject,
-    onMeasureTap
+    onMeasureTap,
+    onCompleteMeasurement,
+    onPlaceStationaryPoint
   },
   ref
 ) {
@@ -64,23 +81,46 @@ export const ViewportCanvas = React.forwardRef<
   const [hoverScreen, setHoverScreen] = useState<{ x: number; y: number } | null>(
     null
   );
+  const [proposedStart, setProposedStart] = useState<SnapResult | null>(null);
+  const [proposedEnd, setProposedEnd] = useState<SnapResult | null>(null);
+  const [dragBadgeText, setDragBadgeText] = useState<string | null>(null);
+  const [dragBadgePos, setDragBadgePos] = useState<{ x: number; y: number } | null>(
+    null
+  );
   const [webglError, setWebglError] = useState<string | null>(null);
 
-  // Latest callbacks/props in refs for event handlers
   const modeRef = useRef(mode);
+  const cameraModeRef = useRef(cameraMode);
+  const placingRef = useRef(placingStationaryPoint);
+  const multiRef = useRef(multiSelectEnabled);
+  const measureDragRef = useRef(measureDragEnabled);
   const snapRef = useRef(snapEnabled);
+  const unitRef = useRef(unit);
   const onSelectRef = useRef(onSelectObject);
   const onMeasureTapRef = useRef(onMeasureTap);
+  const onCompleteMeasurementRef = useRef(onCompleteMeasurement);
+  const onPlaceStationaryRef = useRef(onPlaceStationaryPoint);
 
   modeRef.current = mode;
+  cameraModeRef.current = cameraMode;
+  placingRef.current = placingStationaryPoint;
+  multiRef.current = multiSelectEnabled;
+  measureDragRef.current = measureDragEnabled;
   snapRef.current = snapEnabled;
+  unitRef.current = unit;
   onSelectRef.current = onSelectObject;
   onMeasureTapRef.current = onMeasureTap;
+  onCompleteMeasurementRef.current = onCompleteMeasurement;
+  onPlaceStationaryRef.current = onPlaceStationaryPoint;
 
   useImperativeHandle(ref, () => ({
     frameModel: () => engineRef.current?.frameModel(),
     setCameraPreset: (preset) => engineRef.current?.setCameraPreset(preset),
-    focusOnPoint: (point) => engineRef.current?.focusOnPoint(point)
+    focusOnPoint: (point) => engineRef.current?.focusOnPoint(point),
+    setStationaryPosition: (point) =>
+      engineRef.current?.setStationaryPosition(point),
+    moveStationaryToInterior: () =>
+      engineRef.current?.moveStationaryToInterior()
   }));
 
   useEffect(() => {
@@ -112,8 +152,13 @@ export const ViewportCanvas = React.forwardRef<
   }, [modelRoot]);
 
   useEffect(() => {
-    engineRef.current?.setSelectedObject(selectedObject);
-  }, [selectedObject]);
+    engineRef.current?.setHiddenUuids(hiddenUuids);
+    engineRef.current?.setSelectedObjects(selectedObjects);
+  }, [hiddenUuids, selectedObjects]);
+
+  useEffect(() => {
+    engineRef.current?.setCameraMode(cameraMode);
+  }, [cameraMode]);
 
   useEffect(() => {
     engineRef.current?.setGridVisible(gridVisible);
@@ -135,44 +180,215 @@ export const ViewportCanvas = React.forwardRef<
     if (mode !== 'measure') {
       setHoverSnap(null);
       setHoverScreen(null);
+      setProposedStart(null);
+      setProposedEnd(null);
+      setDragBadgeText(null);
+      setDragBadgePos(null);
       engineRef.current?.setHoverSnap(null);
+      engineRef.current?.setProposedMeasurement(null, null);
+      engineRef.current?.setControlsEnabled(true);
     }
   }, [mode]);
 
-  // Pointer tracking for clean distinction between orbit/pinch and tap/click
   const activePointers = useRef(
-    new Map<number, { startX: number; startY: number; moved: boolean }>()
+    new Map<
+      number,
+      { startX: number; startY: number; lastX: number; lastY: number; moved: boolean }
+    >()
   );
   const wasMultiTouch = useRef(false);
+  const measureDragState = useRef<{
+    active: boolean;
+    pointerId: number;
+    startSnap: SnapResult | null;
+    endSnap: SnapResult | null;
+    dragged: boolean;
+  }>({
+    active: false,
+    pointerId: -1,
+    startSnap: null,
+    endSnap: null,
+    dragged: false
+  });
+  const lastPinchDist = useRef<number | null>(null);
+
+  const resetMeasureDrag = () => {
+    measureDragState.current = {
+      active: false,
+      pointerId: -1,
+      startSnap: null,
+      endSnap: null,
+      dragged: false
+    };
+    setProposedStart(null);
+    setProposedEnd(null);
+    setDragBadgeText(null);
+    setDragBadgePos(null);
+    engineRef.current?.setProposedMeasurement(null, null);
+    engineRef.current?.setControlsEnabled(true);
+  };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     activePointers.current.set(e.pointerId, {
       startX: e.clientX,
       startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
       moved: false
     });
+
     if (activePointers.current.size > 1) {
       wasMultiTouch.current = true;
+      if (measureDragState.current.active) {
+        resetMeasureDrag();
+      }
+      if (cameraModeRef.current === 'stationary' && activePointers.current.size === 2) {
+        const pts = Array.from(activePointers.current.values());
+        lastPinchDist.current = Math.hypot(
+          pts[0].lastX - pts[1].lastX,
+          pts[0].lastY - pts[1].lastY
+        );
+      }
+      return;
+    }
+
+    const engine = engineRef.current;
+    if (!engine) return;
+
+    // Touch / pen drag-to-measure (or Shift+drag on mouse)
+    const shouldStartDragMeasure =
+      modeRef.current === 'measure' &&
+      measureDragRef.current &&
+      !placingRef.current &&
+      (e.pointerType !== 'mouse' || (e.button === 0 && e.shiftKey));
+
+    if (shouldStartDragMeasure) {
+      const radius = e.pointerType === 'mouse' ? 16 : 28;
+      const snap = engine.snapAtClientPos(
+        e.clientX,
+        e.clientY,
+        snapRef.current,
+        radius
+      );
+      if (snap) {
+        engine.setControlsEnabled(false);
+        measureDragState.current = {
+          active: true,
+          pointerId: e.pointerId,
+          startSnap: snap,
+          endSnap: null,
+          dragged: false
+        };
+        setProposedStart(snap);
+        setProposedEnd(null);
+        engine.setProposedMeasurement(snap, null);
+
+        if (containerRef.current) {
+          const rect = containerRef.current.getBoundingClientRect();
+          setDragBadgePos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+          setDragBadgeText(`Inicio propuesto: ${SNAP_LABELS[snap.type]}`);
+        }
+      }
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const tracked = activePointers.current.get(e.pointerId);
+    const engine = engineRef.current;
+
     if (tracked) {
-      const dist = Math.hypot(
+      const dx = e.clientX - tracked.lastX;
+      const dy = e.clientY - tracked.lastY;
+      tracked.lastX = e.clientX;
+      tracked.lastY = e.clientY;
+      const totalDist = Math.hypot(
         e.clientX - tracked.startX,
         e.clientY - tracked.startY
       );
-      if (dist > 7) tracked.moved = true;
+      if (totalDist > 7) tracked.moved = true;
+
+      // Stationary camera pinch FOV zoom (2 fingers)
+      if (
+        cameraModeRef.current === 'stationary' &&
+        activePointers.current.size === 2 &&
+        engine
+      ) {
+        const pts = Array.from(activePointers.current.values());
+        const dist = Math.hypot(
+          pts[0].lastX - pts[1].lastX,
+          pts[0].lastY - pts[1].lastY
+        );
+        if (lastPinchDist.current !== null) {
+          const diff = lastPinchDist.current - dist;
+          engine.zoomStationaryFov(diff * 0.08);
+        }
+        lastPinchDist.current = dist;
+        return;
+      }
+
+      // Active finger-drag measurement proposal
+      if (
+        measureDragState.current.active &&
+        measureDragState.current.pointerId === e.pointerId &&
+        engine
+      ) {
+        if (totalDist > 10) {
+          measureDragState.current.dragged = true;
+          const radius = e.pointerType === 'mouse' ? 16 : 28;
+          const snap = engine.snapAtClientPos(
+            e.clientX,
+            e.clientY,
+            snapRef.current,
+            radius
+          );
+          if (snap && measureDragState.current.startSnap) {
+            measureDragState.current.endSnap = snap;
+            setProposedEnd(snap);
+            engine.setProposedMeasurement(measureDragState.current.startSnap, snap);
+            const distM = Math.hypot(
+              snap.point[0] - measureDragState.current.startSnap.point[0],
+              snap.point[1] - measureDragState.current.startSnap.point[1],
+              snap.point[2] - measureDragState.current.startSnap.point[2]
+            );
+            setDragBadgeText(
+              `Fin propuesto: ${SNAP_LABELS[snap.type]} · ${formatLengthCompact(
+                distM,
+                unitRef.current
+              )}`
+            );
+          } else {
+            setDragBadgeText('Arrastra sobre el modelo para proponer fin…');
+          }
+          if (containerRef.current) {
+            const rect = containerRef.current.getBoundingClientRect();
+            setDragBadgePos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+          }
+        }
+        return;
+      }
+
+      // Stationary camera look-around (1 pointer drag when not placing point or drag-measuring)
+      if (
+        cameraModeRef.current === 'stationary' &&
+        !placingRef.current &&
+        activePointers.current.size === 1 &&
+        engine &&
+        (e.pointerType !== 'mouse' || e.buttons === 1)
+      ) {
+        engine.rotateStationary(dx, dy);
+        return;
+      }
     }
 
-    const engine = engineRef.current;
-    if (!engine || modeRef.current !== 'measure' || activePointers.current.size > 1) {
-      return;
-    }
-
-    if (e.pointerType === 'mouse') {
-      const snap = engine.snapAtClientPos(e.clientX, e.clientY, snapRef.current);
+    // Desktop hover snap preview in measure mode
+    if (
+      engine &&
+      modeRef.current === 'measure' &&
+      activePointers.current.size <= 1 &&
+      e.pointerType === 'mouse' &&
+      !measureDragState.current.active
+    ) {
+      const snap = engine.snapAtClientPos(e.clientX, e.clientY, snapRef.current, 16);
       setHoverSnap(snap);
       engine.setHoverSnap(snap);
       if (snap && containerRef.current) {
@@ -189,6 +405,33 @@ export const ViewportCanvas = React.forwardRef<
     activePointers.current.delete(e.pointerId);
 
     const remaining = activePointers.current.size;
+    if (remaining < 2) {
+      lastPinchDist.current = null;
+    }
+
+    // Finish drag-to-measure if active
+    if (
+      measureDragState.current.active &&
+      measureDragState.current.pointerId === e.pointerId
+    ) {
+      const { dragged, startSnap, endSnap } = measureDragState.current;
+      resetMeasureDrag();
+
+      if (dragged && startSnap && endSnap) {
+        const dist = Math.hypot(
+          endSnap.point[0] - startSnap.point[0],
+          endSnap.point[1] - startSnap.point[1],
+          endSnap.point[2] - startSnap.point[2]
+        );
+        if (dist > 0.0005) {
+          onCompleteMeasurementRef.current(startSnap, endSnap);
+          if (remaining === 0) wasMultiTouch.current = false;
+          return;
+        }
+      }
+      // Short tap on touch falls through cleanly to 2-tap measure below
+    }
+
     const isSingleTap =
       tracked && !tracked.moved && !wasMultiTouch.current && remaining === 0;
 
@@ -199,14 +442,26 @@ export const ViewportCanvas = React.forwardRef<
     if (!isSingleTap || !engineRef.current) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
+    if (cameraModeRef.current === 'stationary' && placingRef.current) {
+      const hit = engineRef.current.raycastMesh(e.clientX, e.clientY);
+      if (hit) {
+        onPlaceStationaryRef.current([hit.point.x, hit.point.y, hit.point.z]);
+      }
+      return;
+    }
+
     if (modeRef.current === 'select') {
       const hit = engineRef.current.raycastMesh(e.clientX, e.clientY);
-      onSelectRef.current(hit ? hit.object : null);
+      const additive =
+        multiRef.current || e.ctrlKey || e.metaKey || e.shiftKey;
+      onSelectRef.current(hit ? hit.object : null, additive);
     } else {
+      const radius = e.pointerType === 'mouse' ? 16 : 26;
       const snap = engineRef.current.snapAtClientPos(
         e.clientX,
         e.clientY,
-        snapRef.current
+        snapRef.current,
+        radius
       );
       onMeasureTapRef.current(snap);
     }
@@ -214,36 +469,59 @@ export const ViewportCanvas = React.forwardRef<
 
   const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     activePointers.current.delete(e.pointerId);
+    if (measureDragState.current.pointerId === e.pointerId) {
+      resetMeasureDrag();
+    }
+    if (activePointers.current.size < 2) {
+      lastPinchDist.current = null;
+    }
     if (activePointers.current.size === 0) {
       wasMultiTouch.current = false;
     }
   };
 
   const handlePointerLeave = () => {
-    if (modeRef.current === 'measure') {
+    if (modeRef.current === 'measure' && !measureDragState.current.active) {
       setHoverSnap(null);
       setHoverScreen(null);
       engineRef.current?.setHoverSnap(null);
     }
   };
 
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (cameraModeRef.current === 'stationary' && engineRef.current) {
+      engineRef.current.zoomStationaryFov(e.deltaY * 0.03);
+    }
+  };
+
   const previewDistanceMeters =
-    pendingPointA && hoverSnap
+    proposedStart && proposedEnd
       ? Math.hypot(
-          hoverSnap.point[0] - pendingPointA[0],
-          hoverSnap.point[1] - pendingPointA[1],
-          hoverSnap.point[2] - pendingPointA[2]
+          proposedEnd.point[0] - proposedStart.point[0],
+          proposedEnd.point[1] - proposedStart.point[1],
+          proposedEnd.point[2] - proposedStart.point[2]
         )
-      : null;
+      : pendingPointA && hoverSnap
+        ? Math.hypot(
+            hoverSnap.point[0] - pendingPointA[0],
+            hoverSnap.point[1] - pendingPointA[1],
+            hoverSnap.point[2] - pendingPointA[2]
+          )
+        : null;
 
   return (
     <div
-      className={`viewport-wrapper ${mode === 'measure' ? 'cursor-crosshair' : 'cursor-grab'}`}
+      className={`viewport-wrapper ${
+        placingStationaryPoint || mode === 'measure'
+          ? 'cursor-crosshair'
+          : 'cursor-grab'
+      }`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
       onPointerLeave={handlePointerLeave}
+      onWheel={handleWheel}
     >
       <div
         ref={containerRef}
@@ -258,7 +536,6 @@ export const ViewportCanvas = React.forwardRef<
         </div>
       )}
 
-      {/* Projected 3D measurement badges */}
       <div className="viewport-labels-layer" aria-hidden="true">
         {projectedLabels.map((lbl) => {
           if (!lbl.visible) return null;
@@ -287,14 +564,31 @@ export const ViewportCanvas = React.forwardRef<
           );
         })}
 
-        {mode === 'measure' && hoverSnap && hoverScreen && (
-          <div
-            className={`snap-badge snap-badge--${hoverSnap.type}`}
-            style={{ left: `${hoverScreen.x}px`, top: `${hoverScreen.y - 26}px` }}
-          >
-            {SNAP_LABELS[hoverSnap.type]}
-          </div>
-        )}
+        {mode === 'measure' &&
+          dragBadgeText &&
+          dragBadgePos && (
+            <div
+              className="snap-badge snap-badge--drag"
+              style={{
+                left: `${dragBadgePos.x}px`,
+                top: `${Math.max(24, dragBadgePos.y - 36)}px`
+              }}
+            >
+              {dragBadgeText}
+            </div>
+          )}
+
+        {mode === 'measure' &&
+          !dragBadgeText &&
+          hoverSnap &&
+          hoverScreen && (
+            <div
+              className={`snap-badge snap-badge--${hoverSnap.type}`}
+              style={{ left: `${hoverScreen.x}px`, top: `${hoverScreen.y - 26}px` }}
+            >
+              {SNAP_LABELS[hoverSnap.type]}
+            </div>
+          )}
       </div>
     </div>
   );

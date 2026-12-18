@@ -308,37 +308,41 @@
   </library_geometries>
   <library_visual_scenes>
     <visual_scene id="SketchUpScene" name="Pabellon_SketchUp_Demo">
-      <node id="Losa_Base" name="Losa_Base" type="NODE">
-        <instance_geometry url="#Geo_Losa_Base">
-          <bind_material><technique_common><instance_material symbol="Mat_Geo_Losa_Base" target="#Mat_Losa_Base"/></technique_common></bind_material>
-        </instance_geometry>
-      </node>
-      <node id="Grupo_Estructura" name="Grupo_Estructura" type="NODE">
-        <node id="Columna_Norte" name="Columna_Norte" type="NODE">
-          <instance_geometry url="#Geo_Columna_Norte">
-            <bind_material><technique_common><instance_material symbol="Mat_Geo_Columna_Norte" target="#Mat_Columna_Norte"/></technique_common></bind_material>
+      <node id="Nivel_1_Planta_Baja" name="Nivel_1_Planta_Baja" type="NODE">
+        <node id="Losa_Base" name="Losa_Base" type="NODE" layer="Cimentacion">
+          <instance_geometry url="#Geo_Losa_Base">
+            <bind_material><technique_common><instance_material symbol="Mat_Geo_Losa_Base" target="#Mat_Losa_Base"/></technique_common></bind_material>
           </instance_geometry>
         </node>
-        <node id="Columna_Sur" name="Columna_Sur" type="NODE">
-          <instance_geometry url="#Geo_Columna_Sur">
-            <bind_material><technique_common><instance_material symbol="Mat_Geo_Columna_Sur" target="#Mat_Columna_Sur"/></technique_common></bind_material>
-          </instance_geometry>
+        <node id="Grupo_Estructura" name="Grupo_Estructura" type="NODE">
+          <node id="Columna_Norte" name="Columna_Norte" type="NODE" layer="Columnas">
+            <instance_geometry url="#Geo_Columna_Norte">
+              <bind_material><technique_common><instance_material symbol="Mat_Geo_Columna_Norte" target="#Mat_Columna_Norte"/></technique_common></bind_material>
+            </instance_geometry>
+          </node>
+          <node id="Columna_Sur" name="Columna_Sur" type="NODE" layer="Columnas">
+            <instance_geometry url="#Geo_Columna_Sur">
+              <bind_material><technique_common><instance_material symbol="Mat_Geo_Columna_Sur" target="#Mat_Columna_Sur"/></technique_common></bind_material>
+            </instance_geometry>
+          </node>
+          <node id="Muro_Principal" name="Muro_Principal" type="NODE" layer="Muros">
+            <instance_geometry url="#Geo_Muro_Principal">
+              <bind_material><technique_common><instance_material symbol="Mat_Geo_Muro_Principal" target="#Mat_Muro_Principal"/></technique_common></bind_material>
+            </instance_geometry>
+          </node>
         </node>
-        <node id="Muro_Principal" name="Muro_Principal" type="NODE">
-          <instance_geometry url="#Geo_Muro_Principal">
-            <bind_material><technique_common><instance_material symbol="Mat_Geo_Muro_Principal" target="#Mat_Muro_Principal"/></technique_common></bind_material>
+        <node id="Panel_Vidrio_Abierto" name="Panel_Vidrio_Abierto" type="NODE" layer="Vidrio">
+          <instance_geometry url="#Geo_Panel_Vidrio">
+            <bind_material><technique_common><instance_material symbol="Mat_Glass" target="#Mat_Glass"/></technique_common></bind_material>
           </instance_geometry>
         </node>
       </node>
-      <node id="Cubierta_Superior" name="Cubierta_Superior" type="NODE">
-        <instance_geometry url="#Geo_Cubierta_Superior">
-          <bind_material><technique_common><instance_material symbol="Mat_Geo_Cubierta_Superior" target="#Mat_Cubierta_Superior"/></technique_common></bind_material>
-        </instance_geometry>
-      </node>
-      <node id="Panel_Vidrio_Abierto" name="Panel_Vidrio_Abierto" type="NODE">
-        <instance_geometry url="#Geo_Panel_Vidrio">
-          <bind_material><technique_common><instance_material symbol="Mat_Glass" target="#Mat_Glass"/></technique_common></bind_material>
-        </instance_geometry>
+      <node id="Nivel_2_Cubierta" name="Nivel_2_Cubierta" type="NODE">
+        <node id="Cubierta_Superior" name="Cubierta_Superior" type="NODE" layer="Cubierta">
+          <instance_geometry url="#Geo_Cubierta_Superior">
+            <bind_material><technique_common><instance_material symbol="Mat_Geo_Cubierta_Superior" target="#Mat_Cubierta_Superior"/></technique_common></bind_material>
+          </instance_geometry>
+        </node>
       </node>
     </visual_scene>
   </library_visual_scenes>

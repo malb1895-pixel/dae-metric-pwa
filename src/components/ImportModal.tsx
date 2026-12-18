@@ -1,15 +1,34 @@
 import React, { useRef, useState } from 'react';
 import { extractDroppedFiles, normalizeFileList } from '../core/fileIntake';
-import type { LoadProgress, LocalFileEntry } from '../types/model';
+import { formatFileSize } from '../core/units';
+import type {
+  LoadProgress,
+  LocalFileEntry,
+  SavedModelSummary
+} from '../types/model';
 
 interface ImportModalProps {
   isOpen: boolean;
   isLoading: boolean;
   progress: LoadProgress | null;
   errorMessage: string | null;
+  history: SavedModelSummary[];
+  activeHistoryId: string | null;
   onClose: () => void;
   onImportFiles: (entries: LocalFileEntry[]) => void;
+  onOpenFromHistory: (id: string) => void;
+  onDeleteFromHistory: (id: string) => void;
+  onClearHistory: () => void;
   onLoadDemo: () => void;
+}
+
+function formatDateShort(ts: number): string {
+  return new Intl.DateTimeFormat('es-ES', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(new Date(ts));
 }
 
 export const ImportModal: React.FC<ImportModalProps> = ({
@@ -17,8 +36,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   isLoading,
   progress,
   errorMessage,
+  history,
+  activeHistoryId,
   onClose,
   onImportFiles,
+  onOpenFromHistory,
+  onDeleteFromHistory,
+  onClearHistory,
   onLoadDemo
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -52,12 +76,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       aria-modal="true"
       aria-labelledby="import-modal-title"
     >
-      <div className="modal-card">
+      <div className="modal-card modal-card--scrollable">
         <div className="modal-card__header">
           <div>
-            <h2 id="import-modal-title">Importar modelo DAE (COLLADA)</h2>
+            <h2 id="import-modal-title">Importar e historial local (DAE)</h2>
             <p className="modal-card__subtitle">
-              Todo se procesa localmente en tu dispositivo, sin subir archivos ni usar internet.
+              Los archivos importados se guardan en el historial offline del navegador para abrirlos sin volver a seleccionarlos.
             </p>
           </div>
           <button
@@ -81,7 +105,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           onDrop={handleDrop}
         >
           <div className="dropzone__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="36" height="36" fill="none">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none">
               <path
                 d="M12 16V4M12 4L7.5 8.5M12 4L16.5 8.5M4 16V18C4 19.1 4.9 20 6 20H18C19.1 20 20 19.1 20 18V16"
                 stroke="currentColor"
@@ -92,10 +116,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </svg>
           </div>
           <p className="dropzone__title">
-            Arrastra aquí tu archivo <code>.dae</code> junto con sus texturas o carpeta completa
-          </p>
-          <p className="dropzone__hint">
-            Compatible con exportaciones COLLADA de SketchUp (pulgadas, cm, mm o metros, Z_UP o Y_UP).
+            Arrastra tu archivo <code>.dae</code> con sus texturas o carpeta completa
           </p>
 
           <div className="dropzone__actions">
@@ -135,6 +156,61 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             onChange={handleFileChange}
           />
         </div>
+
+        {history.length > 0 && (
+          <section className="history-section" aria-label="Historial local de modelos">
+            <div className="history-section__header">
+              <h3>Historial guardado ({history.length})</h3>
+              <button
+                type="button"
+                className="btn-link btn-link--danger"
+                disabled={isLoading}
+                onClick={onClearHistory}
+              >
+                Limpiar historial
+              </button>
+            </div>
+
+            <ul className="history-list">
+              {history.map((item) => {
+                const isActive = item.id === activeHistoryId;
+                return (
+                  <li
+                    key={item.id}
+                    className={`history-item ${isActive ? 'is-active' : ''}`}
+                  >
+                    <div className="history-item__info">
+                      <strong title={item.fileName}>{item.fileName}</strong>
+                      <span>
+                        {formatFileSize(item.fileSizeBytes)} · {item.textureCount} texturas ·{' '}
+                        {formatDateShort(item.lastOpenedAt)}
+                      </span>
+                    </div>
+                    <div className="history-item__actions">
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        disabled={isLoading}
+                        onClick={() => onOpenFromHistory(item.id)}
+                      >
+                        {isActive ? 'Recargar' : 'Abrir'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-link btn-link--danger"
+                        title="Eliminar del historial"
+                        disabled={isLoading}
+                        onClick={() => onDeleteFromHistory(item.id)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         {isLoading && progress && (
           <div className="load-progress" role="status" aria-live="polite">

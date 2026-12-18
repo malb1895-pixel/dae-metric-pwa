@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseDaeHeader, sanitizeDaeUnitXml } from '../core/daeMetadata';
+import {
+  extractNodeTagsFromXml,
+  parseDaeHeader,
+  sanitizeDaeUnitXml
+} from '../core/daeMetadata';
 
 describe('daeMetadata parser & validator', () => {
   it('parses SketchUp inch & Z_UP COLLADA header', () => {
@@ -45,5 +49,24 @@ describe('daeMetadata parser & validator', () => {
 
     const sanitized = sanitizeDaeUnitXml(xml, parsed);
     expect(sanitized).toContain('meter="1"');
+  });
+
+  it('extracts node layer tags and inherits parent layer onto child nodes', () => {
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+      <COLLADA version="1.4.1">
+        <library_visual_scenes>
+          <visual_scene id="Scene">
+            <node id="Nivel_1" name="Nivel_1" layer="Estructura">
+              <node id="Columna_1" name="Columna_1"/>
+              <node id="Ventana_1" name="Ventana_1" layer="Vidrio"/>
+            </node>
+          </visual_scene>
+        </library_visual_scenes>
+      </COLLADA>`;
+
+    const tags = extractNodeTagsFromXml(xml);
+    expect(tags.get('Nivel_1')).toBe('Estructura');
+    expect(tags.get('Columna_1')).toBe('Estructura');
+    expect(tags.get('Ventana_1')).toBe('Vidrio');
   });
 });
