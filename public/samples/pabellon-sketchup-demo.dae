@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <contributor>
+      <author>DAE Metric Viewer</author>
+      <authoring_tool>SketchUp 2024 (Modelo Demo Offline)</authoring_tool>
+    </contributor>
+    <created>2026-01-01T00:00:00Z</created>
+    <modified>2026-01-01T00:00:00Z</modified>
+    <unit name="inch" meter="0.0254"/>
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <library_effects>
+    
+    <effect id="Eff_Losa_Base">
+      <profile_COMMON>
+        <technique sid="common">
+          <phong>
+            <diffuse><color>0.78 0.8 0.83 1</color></diffuse>
+            <specular><color>0.2 0.2 0.2 1</color></specular>
+            <shininess><float>24</float></shininess>
+            
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="Eff_Columna_Norte">
+      <profile_COMMON>
+        <technique sid="common">
+          <phong>
+            <diffuse><color>0.88 0.85 0.8 1</color></diffuse>
+            <specular><color>0.2 0.2 0.2 1</color></specular>
+            <shininess><float>24</float></shininess>
+            
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="Eff_Columna_Sur">
+      <profile_COMMON>
+        <technique sid="common">
+          <phong>
+            <diffuse><color>0.88 0.85 0.8 1</color></diffuse>
+            <specular><color>0.2 0.2 0.2 1</color></specular>
+            <shininess><float>24</float></shininess>
+            
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="Eff_Muro_Principal">
+      <profile_COMMON>
+        <technique sid="common">
+          <phong>
+            <diffuse><color>0.94 0.92 0.88 1</color></diffuse>
+            <specular><color>0.2 0.2 0.2 1</color></specular>
+            <shininess><float>24</float></shininess>
+            
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="Eff_Cubierta_Superior">
+      <profile_COMMON>
+        <technique sid="common">
+          <phong>
+            <diffuse><color>0.29 0.34 0.42 1</color></diffuse>
+            <specular><color>0.2 0.2 0.2 1</color></specular>
+            <shininess><float>24</float></shininess>
+            
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="Eff_Glass">
+      <profile_COMMON>
+        <technique sid="common">
+          <phong>
+            <diffuse><color>0.35 0.72 0.88 0.55</color></diffuse>
+            <specular><color>0.2 0.2 0.2 1</color></specular>
+            <shininess><float>24</float></shininess>
+            <transparency><float>0.55</float></transparency>
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+  </library_effects>
+  <library_materials>
+    
+    <material id="Mat_Losa_Base" name="Mat_Losa_Base">
+      <instance_effect url="#Eff_Losa_Base"/>
+    </material>
+    <material id="Mat_Columna_Norte" name="Mat_Columna_Norte">
+      <instance_effect url="#Eff_Columna_Norte"/>
+    </material>
+    <material id="Mat_Columna_Sur" name="Mat_Columna_Sur">
+      <instance_effect url="#Eff_Columna_Sur"/>
+    </material>
+    <material id="Mat_Muro_Principal" name="Mat_Muro_Principal">
+      <instance_effect url="#Eff_Muro_Principal"/>
+    </material>
+    <material id="Mat_Cubierta_Superior" name="Mat_Cubierta_Superior">
+      <instance_effect url="#Eff_Cubierta_Superior"/>
+    </material>
+    <material id="Mat_Glass" name="Mat_Glass">
+      <instance_effect url="#Eff_Glass"/>
+    </material>
+  </library_materials>
+  <library_geometries>
+    
+    <geometry id="Geo_Losa_Base" name="Losa_Base">
+      <mesh>
+        <source id="Geo_Losa_Base-positions">
+          <float_array id="Geo_Losa_Base-positions-array" count="24">-118.110236 -78.740157 0 118.110236 -78.740157 0 118.110236 78.740157 0 -118.110236 78.740157 0 -118.110236 -78.740157 7.874016 118.110236 -78.740157 7.874016 118.110236 78.740157 7.874016 -118.110236 78.740157 7.874016</float_array>
+          <technique_common>
+            <accessor source="#Geo_Losa_Base-positions-array" count="8" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="Geo_Losa_Base-normals">
+          <float_array id="Geo_Losa_Base-normals-array" count="18">0 0 -1 0 0 1 0 -1 0 0 1 0 -1 0 0 1 0 0</float_array>
+          <technique_common>
+            <accessor source="#Geo_Losa_Base-normals-array" count="6" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="Geo_Losa_Base-vertices">
+          <input semantic="POSITION" source="#Geo_Losa_Base-positions"/>
+        </vertices>
+        <triangles material="Mat_Geo_Losa_Base" count="12">
+          <input semantic="VERTEX" source="#Geo_Losa_Base-vertices" offset="0"/>
+          <input semantic="NORMAL" source="#Geo_Losa_Base-normals" offset="1"/>
+          <p>0 0 3 0 2 0 0 0 2 0 1 0 4 1 5 1 6 1 4 1 6 1 7 1 0 2 1 2 5 2 0 2 5 2 4 2 3 3 7 3 6 3 3 3 6 3 2 3 0 4 4 4 7 4 0 4 7 4 3 4 1 5 2 5 6 5 1 5 6 5 5 5</p>
+        </triangles>
+      </mesh>
+    </geometry>
+    
+    <geometry id="Geo_Columna_Norte" name="Columna_Norte">
+      <mesh>
+        <source id="Geo_Columna_Norte-positions">
+          <float_array id="Geo_Columna_Norte-positions-array" count="24">-102.362205 55.11811 7.874016 -86.614173 55.11811 7.874016 -86.614173 70.866142 7.874016 -102.362205 70.866142 7.874016 -102.362205 55.11811 118.110236 -86.614173 55.11811 118.110236 -86.614173 70.866142 118.110236 -102.362205 70.866142 118.110236</float_array>
+          <technique_common>
+            <accessor source="#Geo_Columna_Norte-positions-array" count="8" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="Geo_Columna_Norte-normals">
+          <float_array id="Geo_Columna_Norte-normals-array" count="18">0 0 -1 0 0 1 0 -1 0 0 1 0 -1 0 0 1 0 0</float_array>
+          <technique_common>
+            <accessor source="#Geo_Columna_Norte-normals-array" count="6" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="Geo_Columna_Norte-vertices">
+          <input semantic="POSITION" source="#Geo_Columna_Norte-positions"/>
+        </vertices>
+        <triangles material="Mat_Geo_Columna_Norte" count="12">
+          <input semantic="VERTEX" source="#Geo_Columna_Norte-vertices" offset="0"/>
+          <input semantic="NORMAL" source="#Geo_Columna_Norte-normals" offset="1"/>
+          <p>0 0 3 0 2 0 0 0 2 0 1 0 4 1 5 1 6 1 4 1 6 1 7 1 0 2 1 2 5 2 0 2 5 2 4 2 3 3 7 3 6 3 3 3 6 3 2 3 0 4 4 4 7 4 0 4 7 4 3 4 1 5 2 5 6 5 1 5 6 5 5 5</p>
+        </triangles>
+      </mesh>
+    </geometry>
+    
+    <geometry id="Geo_Columna_Sur" name="Columna_Sur">
+      <mesh>
+        <source id="Geo_Columna_Sur-positions">
+          <float_array id="Geo_Columna_Sur-positions-array" count="24">86.614173 55.11811 7.874016 102.362205 55.11811 7.874016 102.362205 70.866142 7.874016 86.614173 70.866142 7.874016 86.614173 55.11811 118.110236 102.362205 55.11811 118.110236 102.362205 70.866142 118.110236 86.614173 70.866142 118.110236</float_array>
+          <technique_common>
+            <accessor source="#Geo_Columna_Sur-positions-array" count="8" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="Geo_Columna_Sur-normals">
+          <float_array id="Geo_Columna_Sur-normals-array" count="18">0 0 -1 0 0 1 0 -1 0 0 1 0 -1 0 0 1 0 0</float_array>
+          <technique_common>
+            <accessor source="#Geo_Columna_Sur-normals-array" count="6" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="Geo_Columna_Sur-vertices">
+          <input semantic="POSITION" source="#Geo_Columna_Sur-positions"/>
+        </vertices>
+        <triangles material="Mat_Geo_Columna_Sur" count="12">
+          <input semantic="VERTEX" source="#Geo_Columna_Sur-vertices" offset="0"/>
+          <input semantic="NORMAL" source="#Geo_Columna_Sur-normals" offset="1"/>
+          <p>0 0 3 0 2 0 0 0 2 0 1 0 4 1 5 1 6 1 4 1 6 1 7 1 0 2 1 2 5 2 0 2 5 2 4 2 3 3 7 3 6 3 3 3 6 3 2 3 0 4 4 4 7 4 0 4 7 4 3 4 1 5 2 5 6 5 1 5 6 5 5 5</p>
+        </triangles>
+      </mesh>
+    </geometry>
+    
+    <geometry id="Geo_Muro_Principal" name="Muro_Principal">
+      <mesh>
+        <source id="Geo_Muro_Principal-positions">
+          <float_array id="Geo_Muro_Principal-positions-array" count="24">-102.362205 -70.866142 7.874016 102.362205 -70.866142 7.874016 102.362205 -61.023622 7.874016 -102.362205 -61.023622 7.874016 -102.362205 -70.866142 118.110236 102.362205 -70.866142 118.110236 102.362205 -61.023622 118.110236 -102.362205 -61.023622 118.110236</float_array>
+          <technique_common>
+            <accessor source="#Geo_Muro_Principal-positions-array" count="8" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="Geo_Muro_Principal-normals">
+          <float_array id="Geo_Muro_Principal-normals-array" count="18">0 0 -1 0 0 1 0 -1 0 0 1 0 -1 0 0 1 0 0</float_array>
+          <technique_common>
+            <accessor source="#Geo_Muro_Principal-normals-array" count="6" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="Geo_Muro_Principal-vertices">
+          <input semantic="POSITION" source="#Geo_Muro_Principal-positions"/>
+        </vertices>
+        <triangles material="Mat_Geo_Muro_Principal" count="12">
+          <input semantic="VERTEX" source="#Geo_Muro_Principal-vertices" offset="0"/>
+          <input semantic="NORMAL" source="#Geo_Muro_Principal-normals" offset="1"/>
+          <p>0 0 3 0 2 0 0 0 2 0 1 0 4 1 5 1 6 1 4 1 6 1 7 1 0 2 1 2 5 2 0 2 5 2 4 2 3 3 7 3 6 3 3 3 6 3 2 3 0 4 4 4 7 4 0 4 7 4 3 4 1 5 2 5 6 5 1 5 6 5 5 5</p>
+        </triangles>
+      </mesh>
+    </geometry>
+    
+    <geometry id="Geo_Cubierta_Superior" name="Cubierta_Superior">
+      <mesh>
+        <source id="Geo_Cubierta_Superior-positions">
+          <float_array id="Geo_Cubierta_Superior-positions-array" count="24">-122.047244 -82.677165 118.110236 122.047244 -82.677165 118.110236 122.047244 82.677165 118.110236 -122.047244 82.677165 118.110236 -122.047244 -82.677165 125.19685 122.047244 -82.677165 125.19685 122.047244 82.677165 125.19685 -122.047244 82.677165 125.19685</float_array>
+          <technique_common>
+            <accessor source="#Geo_Cubierta_Superior-positions-array" count="8" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="Geo_Cubierta_Superior-normals">
+          <float_array id="Geo_Cubierta_Superior-normals-array" count="18">0 0 -1 0 0 1 0 -1 0 0 1 0 -1 0 0 1 0 0</float_array>
+          <technique_common>
+            <accessor source="#Geo_Cubierta_Superior-normals-array" count="6" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="Geo_Cubierta_Superior-vertices">
+          <input semantic="POSITION" source="#Geo_Cubierta_Superior-positions"/>
+        </vertices>
+        <triangles material="Mat_Geo_Cubierta_Superior" count="12">
+          <input semantic="VERTEX" source="#Geo_Cubierta_Superior-vertices" offset="0"/>
+          <input semantic="NORMAL" source="#Geo_Cubierta_Superior-normals" offset="1"/>
+          <p>0 0 3 0 2 0 0 0 2 0 1 0 4 1 5 1 6 1 4 1 6 1 7 1 0 2 1 2 5 2 0 2 5 2 4 2 3 3 7 3 6 3 3 3 6 3 2 3 0 4 4 4 7 4 0 4 7 4 3 4 1 5 2 5 6 5 1 5 6 5 5 5</p>
+        </triangles>
+      </mesh>
+    </geometry>
+    
+    <geometry id="Geo_Panel_Vidrio" name="Panel_Vidrio_Abierto">
+      <mesh>
+        <source id="Geo_Panel_Vidrio-positions">
+          <float_array id="Geo_Panel_Vidrio-positions-array" count="18">94.488189 -47.244094 7.874016 94.488189 47.244094 7.874016 94.488189 47.244094 94.488189 94.488189 -47.244094 94.488189 110.23622 47.244094 7.874016 110.23622 47.244094 94.488189</float_array>
+          <technique_common>
+            <accessor source="#Geo_Panel_Vidrio-positions-array" count="6" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="Geo_Panel_Vidrio-normals">
+          <float_array id="Geo_Panel_Vidrio-normals-array" count="6">1 0 0 0 -1 0</float_array>
+          <technique_common>
+            <accessor source="#Geo_Panel_Vidrio-normals-array" count="2" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="Geo_Panel_Vidrio-vertices">
+          <input semantic="POSITION" source="#Geo_Panel_Vidrio-positions"/>
+        </vertices>
+        <triangles material="Mat_Glass" count="4">
+          <input semantic="VERTEX" source="#Geo_Panel_Vidrio-vertices" offset="0"/>
+          <input semantic="NORMAL" source="#Geo_Panel_Vidrio-normals" offset="1"/>
+          <p>0 0 1 0 2 0 0 0 2 0 3 0 1 1 4 1 5 1 1 1 5 1 2 1</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="SketchUpScene" name="Pabellon_SketchUp_Demo">
+      <node id="Losa_Base" name="Losa_Base" type="NODE">
+        <instance_geometry url="#Geo_Losa_Base">
+          <bind_material><technique_common><instance_material symbol="Mat_Geo_Losa_Base" target="#Mat_Losa_Base"/></technique_common></bind_material>
+        </instance_geometry>
+      </node>
+      <node id="Grupo_Estructura" name="Grupo_Estructura" type="NODE">
+        <node id="Columna_Norte" name="Columna_Norte" type="NODE">
+          <instance_geometry url="#Geo_Columna_Norte">
+            <bind_material><technique_common><instance_material symbol="Mat_Geo_Columna_Norte" target="#Mat_Columna_Norte"/></technique_common></bind_material>
+          </instance_geometry>
+        </node>
+        <node id="Columna_Sur" name="Columna_Sur" type="NODE">
+          <instance_geometry url="#Geo_Columna_Sur">
+            <bind_material><technique_common><instance_material symbol="Mat_Geo_Columna_Sur" target="#Mat_Columna_Sur"/></technique_common></bind_material>
+          </instance_geometry>
+        </node>
+        <node id="Muro_Principal" name="Muro_Principal" type="NODE">
+          <instance_geometry url="#Geo_Muro_Principal">
+            <bind_material><technique_common><instance_material symbol="Mat_Geo_Muro_Principal" target="#Mat_Muro_Principal"/></technique_common></bind_material>
+          </instance_geometry>
+        </node>
+      </node>
+      <node id="Cubierta_Superior" name="Cubierta_Superior" type="NODE">
+        <instance_geometry url="#Geo_Cubierta_Superior">
+          <bind_material><technique_common><instance_material symbol="Mat_Geo_Cubierta_Superior" target="#Mat_Cubierta_Superior"/></technique_common></bind_material>
+        </instance_geometry>
+      </node>
+      <node id="Panel_Vidrio_Abierto" name="Panel_Vidrio_Abierto" type="NODE">
+        <instance_geometry url="#Geo_Panel_Vidrio">
+          <bind_material><technique_common><instance_material symbol="Mat_Glass" target="#Mat_Glass"/></technique_common></bind_material>
+        </instance_geometry>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#SketchUpScene"/>
+  </scene>
+</COLLADA>
