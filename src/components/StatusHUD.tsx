@@ -44,7 +44,7 @@ export const StatusHUD: React.FC<StatusHUDProps> = ({
           {measureDragEnabled
             ? 'Arrastra el dedo (o Shift+arrastra / 2 clics) para proponer inicio y fin'
             : 'Toca dos puntos sobre el modelo'}{' '}
-          · {snapEnabled ? 'Imán activo' : 'Superficie libre'}
+          · {snapEnabled ? 'Imán: esquinas, bordes, centros, ejes y caras' : 'Superficie libre'}
         </span>
       )}
     </div>

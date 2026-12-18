@@ -29,22 +29,21 @@ interface InspectorPanelProps {
   onIsolateLevel: (levelId: string) => void;
   onIsolateSelected: () => void;
   onShowAll: () => void;
-  measurements: MeasurementRecord[];
-  accumulateMeasurements: boolean;
-  onToggleAccumulate: (value: boolean) => void;
+  activeMeasurement: MeasurementRecord | null;
   pendingPointA: [number, number, number] | null;
   onCancelPending: () => void;
-  onDeleteMeasurement: (id: string) => void;
-  onClearMeasurements: () => void;
+  onClearMeasurement: () => void;
   onFocusMeasurement: (rec: MeasurementRecord) => void;
-  mobileExpanded: boolean;
-  onToggleMobileExpanded: () => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
 }
 
 const SNAP_TAG: Record<SnapType, string> = {
-  vertex: 'Vértice',
-  edge: 'Arista',
-  surface: 'Superficie'
+  vertex: 'Esquina',
+  center: 'Centro',
+  edge: 'Borde',
+  axis: 'Eje',
+  surface: 'Cara'
 };
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
@@ -66,16 +65,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onIsolateLevel,
   onIsolateSelected,
   onShowAll,
-  measurements,
-  accumulateMeasurements,
-  onToggleAccumulate,
+  activeMeasurement,
   pendingPointA,
   onCancelPending,
-  onDeleteMeasurement,
-  onClearMeasurements,
+  onClearMeasurement,
   onFocusMeasurement,
-  mobileExpanded,
-  onToggleMobileExpanded
+  expanded,
+  onToggleExpanded
 }) => {
   const [collapsedLevels, setCollapsedLevels] = useState<Set<string>>(
     () => new Set()
@@ -96,29 +92,61 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       : `${selectionMetrics.count} elementos seleccionados`
     : null;
 
+  const collapsedSummary = titleSummary
+    ? titleSummary
+    : activeMeasurement
+      ? `Medida: ${formatLength(activeMeasurement.distanceMeters, unit)}`
+      : 'Información';
+
   return (
-    <aside
-      className={`inspector ${mobileExpanded ? 'is-mobile-expanded' : ''}`}
-      aria-label="Panel de inspección, niveles y mediciones"
-    >
-      <button
-        type="button"
-        className="inspector__mobile-handle"
-        onClick={onToggleMobileExpanded}
-        aria-expanded={mobileExpanded}
+    <>
+      {!expanded && (
+        <button
+          type="button"
+          className="inspector-desktop-toggle"
+          onClick={onToggleExpanded}
+          aria-expanded={false}
+          title="Expandir panel de información"
+        >
+          <span className="inspector-desktop-toggle__text">{collapsedSummary}</span>
+          <span aria-hidden="true">◂</span>
+        </button>
+      )}
+
+      <aside
+        className={`inspector ${expanded ? 'is-expanded' : ''}`}
+        aria-label="Panel de inspección, niveles y medición"
       >
-        <span className="inspector__grabber" aria-hidden="true" />
-        <span>
-          {mobileExpanded
-            ? 'Ocultar panel'
-            : titleSummary
-              ? titleSummary
-              : measurements.length > 0
-                ? `Mediciones (${measurements.length})`
-                : 'Ver dimensiones, niveles y medidas'}
-        </span>
-        <span aria-hidden="true">{mobileExpanded ? '▾' : '▴'}</span>
-      </button>
+        <div className="inspector__desktop-header">
+          <span>Información</span>
+          <button
+            type="button"
+            className="btn-link"
+            onClick={onToggleExpanded}
+            aria-expanded={expanded}
+          >
+            Contraer ▸
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="inspector__mobile-handle"
+          onClick={onToggleExpanded}
+          aria-expanded={expanded}
+        >
+          <span className="inspector__grabber" aria-hidden="true" />
+          <span>
+            {expanded
+              ? 'Ocultar panel'
+              : titleSummary
+                ? titleSummary
+                : activeMeasurement
+                  ? `Medida: ${formatLength(activeMeasurement.distanceMeters, unit)}`
+                  : 'Ver dimensiones y niveles'}
+          </span>
+          <span aria-hidden="true">{expanded ? '▾' : '▴'}</span>
+        </button>
 
       <div className="inspector__tabs" role="tablist">
         <button
@@ -146,7 +174,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           className={`inspector__tab ${activeTab === 'measurements' ? 'is-active' : ''}`}
           onClick={() => onTabChange('measurements')}
         >
-          Mediciones ({measurements.length})
+          Medición
         </button>
       </div>
 
@@ -381,22 +409,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {activeTab === 'measurements' && (
           <div className="panel-stack">
             <div className="measure-controls">
-              <label className="toggle-row">
-                <input
-                  type="checkbox"
-                  checked={accumulateMeasurements}
-                  onChange={(e) => onToggleAccumulate(e.target.checked)}
-                />
-                <span>Acumular lecturas</span>
-              </label>
+              <span className="measure-temp-note">
+                Medida temporal (sin historial)
+              </span>
 
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
-                disabled={measurements.length === 0 && !pendingPointA}
-                onClick={onClearMeasurements}
+                disabled={!activeMeasurement && !pendingPointA}
+                onClick={onClearMeasurement}
               >
-                Limpiar todo
+                Limpiar
               </button>
             </div>
 
@@ -415,58 +438,56 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
             )}
 
-            {measurements.length === 0 ? (
+            {!activeMeasurement ? (
               <div className="empty-card">
-                <h3>Sin mediciones registradas</h3>
+                <h3>Sin medición activa</h3>
                 <p>
-                  Activa <strong>Medir</strong> y arrastra el dedo (o haz clic en dos puntos) sobre el modelo para obtener la distancia exacta.
+                  Activa <strong>Medir</strong> y arrastra el dedo (o haz clic en dos puntos) para obtener la distancia. Las medidas son temporales y no se guardan.
                 </p>
               </div>
             ) : (
               <ul className="measure-list">
-                {measurements.map((m) => (
-                  <li key={m.id} className="measure-card">
-                    <div className="measure-card__top">
-                      <span className="measure-card__badge">{m.label}</span>
-                      <strong className="measure-card__value">
-                        {formatLength(m.distanceMeters, unit)}
-                      </strong>
-                      <div className="measure-card__actions">
-                        <button
-                          type="button"
-                          className="btn-link"
-                          title="Centrar cámara en la medición"
-                          onClick={() => onFocusMeasurement(m)}
-                        >
-                          Ver
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-link btn-link--danger"
-                          title="Eliminar esta lectura"
-                          onClick={() => onDeleteMeasurement(m.id)}
-                        >
-                          ✕
-                        </button>
-                      </div>
+                <li key={activeMeasurement.id} className="measure-card">
+                  <div className="measure-card__top">
+                    <strong className="measure-card__value">
+                      {formatLength(activeMeasurement.distanceMeters, unit)}
+                    </strong>
+                    <div className="measure-card__actions">
+                      <button
+                        type="button"
+                        className="btn-link"
+                        title="Centrar cámara en la medición"
+                        onClick={() => onFocusMeasurement(activeMeasurement)}
+                      >
+                        Ver
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-link btn-link--danger"
+                        title="Limpiar medición"
+                        onClick={onClearMeasurement}
+                      >
+                        ✕
+                      </button>
                     </div>
-                    <div className="measure-card__meta">
-                      <span>
-                        Ajuste: {SNAP_TAG[m.snapA]} → {SNAP_TAG[m.snapB]}
-                      </span>
-                    </div>
-                    <div className="measure-card__deltas">
-                      <span>ΔX {formatLength(m.deltaX, unit)}</span>
-                      <span>ΔY {formatLength(m.deltaY, unit)}</span>
-                      <span>ΔZ {formatLength(m.deltaZ, unit)}</span>
-                    </div>
-                  </li>
-                ))}
+                  </div>
+                  <div className="measure-card__meta">
+                    <span>
+                      Ajuste: {SNAP_TAG[activeMeasurement.snapA]} → {SNAP_TAG[activeMeasurement.snapB]}
+                    </span>
+                  </div>
+                  <div className="measure-card__deltas">
+                    <span>ΔX {formatLength(activeMeasurement.deltaX, unit)}</span>
+                    <span>ΔY {formatLength(activeMeasurement.deltaY, unit)}</span>
+                    <span>ΔZ {formatLength(activeMeasurement.deltaZ, unit)}</span>
+                  </div>
+                </li>
               </ul>
             )}
           </div>
         )}
       </div>
     </aside>
+    </>
   );
 };

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { findBestSnapPoint } from '../core/snapEngine';
+import { findSceneSnapPoint } from '../core/snapEngine';
 import type {
   CameraMode,
   CameraPreset,
@@ -17,7 +17,9 @@ export interface ViewerCallbacks {
 
 const SNAP_COLORS: Record<SnapType, number> = {
   vertex: 0x10b981, // emerald
+  center: 0xec4899, // pink
   edge: 0x0284c7,   // sky
+  axis: 0xf59e0b,   // amber
   surface: 0x6366f1 // indigo
 };
 
@@ -79,6 +81,30 @@ export class ViewerEngine {
     depthTest: false,
     transparent: true,
     opacity: 0.82
+  });
+  private readonly guideLineMat = new THREE.LineBasicMaterial({
+    color: 0x0284c7,
+    depthTest: false,
+    transparent: true,
+    opacity: 0.78
+  });
+  private readonly guideAxisXMat = new THREE.LineBasicMaterial({
+    color: 0xef4444,
+    depthTest: false,
+    transparent: true,
+    opacity: 0.85
+  });
+  private readonly guideAxisYMat = new THREE.LineBasicMaterial({
+    color: 0x22c55e,
+    depthTest: false,
+    transparent: true,
+    opacity: 0.85
+  });
+  private readonly guideAxisZMat = new THREE.LineBasicMaterial({
+    color: 0x3b82f6,
+    depthTest: false,
+    transparent: true,
+    opacity: 0.85
   });
 
   private readonly selectionFillMat = new THREE.MeshBasicMaterial({
@@ -550,6 +576,28 @@ export class ViewerEngine {
     }
   }
 
+  private addGuideLine(snap: SnapResult | null): void {
+    if (!snap?.guideSegment) return;
+    const [a, b] = snap.guideSegment;
+    const geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(...a),
+      new THREE.Vector3(...b)
+    ]);
+    let mat = this.guideLineMat;
+    if (snap.type === 'axis') {
+      if (snap.axisLabel === 'X') mat = this.guideAxisXMat;
+      else if (snap.axisLabel === 'Y') mat = this.guideAxisYMat;
+      else if (snap.axisLabel === 'Z') mat = this.guideAxisZMat;
+      else mat = this.guideLineMat;
+    } else {
+      this.guideLineMat.color.setHex(SNAP_COLORS[snap.type]);
+      mat = this.guideLineMat;
+    }
+    const line = new THREE.Line(geo, mat);
+    line.renderOrder = 997;
+    this.previewGroup.add(line);
+  }
+
   private rebuildPreviewGroup(): void {
     for (const child of [...this.previewGroup.children]) {
       this.previewGroup.remove(child);
@@ -559,6 +607,9 @@ export class ViewerEngine {
     }
 
     if (this.proposedStartSnap) {
+      if (!this.proposedEndSnap) {
+        this.addGuideLine(this.proposedStartSnap);
+      }
       const pA = new THREE.Vector3(...this.proposedStartSnap.point);
       const markerA = new THREE.Mesh(this.markerSphereGeo, this.markerMatA);
       markerA.position.copy(pA);
@@ -568,6 +619,7 @@ export class ViewerEngine {
       this.previewGroup.add(markerA);
 
       if (this.proposedEndSnap) {
+        this.addGuideLine(this.proposedEndSnap);
         const pB = new THREE.Vector3(...this.proposedEndSnap.point);
         const lineGeo = new THREE.BufferGeometry().setFromPoints([pA, pB]);
         const previewLine = new THREE.Line(lineGeo, this.linePreviewMat);
@@ -603,6 +655,7 @@ export class ViewerEngine {
     }
 
     if (this.hoverSnap) {
+      this.addGuideLine(this.hoverSnap);
       this.hoverMat.color.setHex(SNAP_COLORS[this.hoverSnap.type]);
       const cursor = new THREE.Mesh(this.markerSphereGeo, this.hoverMat);
       cursor.position.set(...this.hoverSnap.point);
@@ -642,23 +695,86 @@ export class ViewerEngine {
     return null;
   }
 
+  private collectVisibleMeshes(): THREE.Mesh[] {
+    const meshes: THREE.Mesh[] = [];
+    if (!this.currentModelRoot) return meshes;
+    const visit = (obj: THREE.Object3D) => {
+      if (obj !== this.currentModelRoot && (!obj.visible || this.hiddenUuids.has(obj.uuid))) {
+        return;
+      }
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && mesh.geometry) {
+        meshes.push(mesh);
+      }
+      for (const child of obj.children) {
+        visit(child);
+      }
+    };
+    visit(this.currentModelRoot);
+    return meshes;
+  }
+
+  projectWorldPoint(point: [number, number, number]): {
+    x: number;
+    y: number;
+    visible: boolean;
+  } {
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
+    const proj = new THREE.Vector3(...point).project(this.camera);
+    const visible = proj.z >= -1 && proj.z <= 1;
+    return {
+      x: (proj.x * 0.5 + 0.5) * width,
+      y: (-proj.y * 0.5 + 0.5) * height,
+      visible
+    };
+  }
+
   snapAtClientPos(
     clientX: number,
     clientY: number,
     snapEnabled: boolean,
-    snapRadiusPx = 16
+    snapRadiusPx = 16,
+    referencePoint: [number, number, number] | null = null
   ): SnapResult | null {
-    const hit = this.raycastMesh(clientX, clientY);
-    if (!hit) return null;
+    if (!this.currentModelRoot) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
-    return findBestSnapPoint(
+    if (rect.width <= 0 || rect.height <= 0) return null;
+
+    const cursorX = clientX - rect.left;
+    const cursorY = clientY - rect.top;
+    const ndcX = (cursorX / rect.width) * 2 - 1;
+    const ndcY = -(cursorY / rect.height) * 2 + 1;
+
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const hits = this.raycaster.intersectObject(this.currentModelRoot, true);
+    let hit: THREE.Intersection | null = null;
+    for (const candidate of hits) {
+      if (
+        (candidate.object as THREE.Mesh).isMesh &&
+        this.isObjectVisibleInTree(candidate.object)
+      ) {
+        hit = candidate;
+        break;
+      }
+    }
+
+    const visibleMeshes = this.collectVisibleMeshes();
+    return findSceneSnapPoint({
+      ray: this.raycaster.ray,
+      cursorX,
+      cursorY,
+      camera: this.camera,
+      viewportWidth: rect.width,
+      viewportHeight: rect.height,
       hit,
-      this.camera,
-      rect.width,
-      rect.height,
+      visibleMeshes,
       snapEnabled,
-      snapRadiusPx
-    );
+      snapRadiusPx,
+      referencePoint,
+      fallbackPlaneY: this.modelMinY,
+      fallbackCenter: this.modelCenter
+    });
   }
 
   private updateDynamicMarkerScales(): void {
@@ -751,6 +867,10 @@ export class ViewerEngine {
     this.hoverMat.dispose();
     this.lineOverlayMat.dispose();
     this.linePreviewMat.dispose();
+    this.guideLineMat.dispose();
+    this.guideAxisXMat.dispose();
+    this.guideAxisYMat.dispose();
+    this.guideAxisZMat.dispose();
     this.selectionFillMat.dispose();
     this.selectionEdgeMat.dispose();
     this.groundPlane.geometry.dispose();

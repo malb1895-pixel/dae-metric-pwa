@@ -71,15 +71,14 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
   const [shadowsEnabled, setShadowsEnabled] = useState(true);
 
   const [activeTab, setActiveTab] = useState<InspectorTab>('properties');
-  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [inspectorExpanded, setInspectorExpanded] = useState(false);
 
-  const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
-  const [accumulateMeasurements, setAccumulateMeasurements] = useState(true);
+  const [activeMeasurement, setActiveMeasurement] =
+    useState<MeasurementRecord | null>(null);
   const [pendingPointA, setPendingPointA] = useState<{
     point: [number, number, number];
     snap: SnapType;
   } | null>(null);
-  const measureCounterRef = useRef(0);
 
   const [history, setHistory] = useState<SavedModelSummary[]>([]);
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
@@ -105,10 +104,9 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
     setLoadedModel(nextModel);
     setSelectedObjects([]);
     setHiddenUuids(new Set());
-    setMeasurements([]);
+    setActiveMeasurement(null);
     setPendingPointA(null);
     setPlacingStationaryPoint(false);
-    measureCounterRef.current = 0;
     setActiveTab('properties');
   }, []);
 
@@ -292,6 +290,8 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
       const key = e.key.toLowerCase();
       if (key === 's') {
         setMode('select');
+        setPendingPointA(null);
+        setActiveMeasurement(null);
       } else if (key === 'm') {
         setMode('measure');
       } else if (key === 'v') {
@@ -308,8 +308,9 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
       } else if (key === 'escape') {
         if (placingStationaryPoint) {
           setPlacingStationaryPoint(false);
-        } else if (pendingPointA) {
+        } else if (pendingPointA || activeMeasurement) {
           setPendingPointA(null);
+          setActiveMeasurement(null);
         } else if (importOpen && !isLoading) {
           setImportOpen(false);
         } else {
@@ -321,6 +322,7 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     pendingPointA,
+    activeMeasurement,
     placingStationaryPoint,
     importOpen,
     isLoading,
@@ -374,7 +376,6 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
           : [...prev, obj];
       });
       setActiveTab('properties');
-      setMobileExpanded(true);
     },
     [resolveCanonicalSelectable]
   );
@@ -408,7 +409,6 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
       if (matches.length > 0) {
         setSelectedObjects(matches);
         setActiveTab('properties');
-        setMobileExpanded(true);
       }
     },
     [loadedModel, hiddenUuids]
@@ -492,10 +492,9 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
       const dz = Math.abs(bz - az);
       const distanceMeters = Math.hypot(bx - ax, by - ay, bz - az);
 
-      measureCounterRef.current += 1;
       const nextRecord: MeasurementRecord = {
-        id: `m-${Date.now()}-${measureCounterRef.current}`,
-        label: `M${measureCounterRef.current}`,
+        id: `m-${Date.now()}`,
+        label: '',
         pointA: startPoint,
         pointB: endSnap.point,
         snapA: startSnap,
@@ -506,22 +505,18 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
         deltaZ: dz
       };
 
-      setMeasurements((prev) =>
-        accumulateMeasurements ? [nextRecord, ...prev] : [nextRecord]
-      );
+      setActiveMeasurement(nextRecord);
       setPendingPointA(null);
-      setActiveTab('measurements');
-      setMobileExpanded(true);
     },
-    [accumulateMeasurements]
+    []
   );
 
   const handleMeasureTap = useCallback(
     (snap: SnapResult | null) => {
       if (!snap) return;
       if (!pendingPointA) {
+        setActiveMeasurement(null);
         setPendingPointA({ point: snap.point, snap: snap.type });
-        setActiveTab('measurements');
         return;
       }
       recordMeasurement(pendingPointA.point, pendingPointA.snap, snap);
@@ -534,6 +529,11 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
       recordMeasurement(start.point, start.type, end);
     },
     [recordMeasurement]
+  );
+
+  const measurementsList = useMemo(
+    () => (activeMeasurement ? [activeMeasurement] : []),
+    [activeMeasurement]
   );
 
   const selectionMetrics = useMemo(() => {
@@ -595,6 +595,7 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
               setPlacingStationaryPoint(false);
               if (nextMode !== 'measure') {
                 setPendingPointA(null);
+                setActiveMeasurement(null);
               }
             }}
             multiSelectEnabled={multiSelectEnabled}
@@ -650,10 +651,14 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
             gridVisible={gridVisible}
             shadowsEnabled={shadowsEnabled}
             unit={unit}
-            measurements={measurements}
+            measurements={measurementsList}
             pendingPointA={pendingPointA?.point ?? null}
             onSelectObject={handleSelectObject}
             onMeasureTap={handleMeasureTap}
+            onStartMeasurementDrag={() => {
+              setPendingPointA(null);
+              setActiveMeasurement(null);
+            }}
             onCompleteMeasurement={handleCompleteMeasurement}
             onPlaceStationaryPoint={(pt) => {
               viewportRef.current?.setStationaryPosition(pt);
@@ -691,21 +696,16 @@ export const App: React.FC<AppProps> = ({ offlineReady }) => {
           onIsolateLevel={handleIsolateLevel}
           onIsolateSelected={handleIsolateSelected}
           onShowAll={handleShowAll}
-          measurements={measurements}
-          accumulateMeasurements={accumulateMeasurements}
-          onToggleAccumulate={setAccumulateMeasurements}
+          activeMeasurement={activeMeasurement}
           pendingPointA={pendingPointA?.point ?? null}
           onCancelPending={() => setPendingPointA(null)}
-          onDeleteMeasurement={(id) =>
-            setMeasurements((prev) => prev.filter((m) => m.id !== id))
-          }
-          onClearMeasurements={() => {
-            setMeasurements([]);
+          onClearMeasurement={() => {
+            setActiveMeasurement(null);
             setPendingPointA(null);
           }}
           onFocusMeasurement={handleFocusMeasurement}
-          mobileExpanded={mobileExpanded}
-          onToggleMobileExpanded={() => setMobileExpanded((v) => !v)}
+          expanded={inspectorExpanded}
+          onToggleExpanded={() => setInspectorExpanded((v) => !v)}
         />
       </main>
 

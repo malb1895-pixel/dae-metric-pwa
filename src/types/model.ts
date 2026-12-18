@@ -49,13 +49,15 @@ export interface GeometryMetrics {
   nonManifoldEdgeCount: number;
 }
 
-export type SnapType = 'vertex' | 'edge' | 'surface';
+export type SnapType = 'vertex' | 'center' | 'edge' | 'axis' | 'surface';
 
 export interface SnapResult {
   point: [number, number, number];
   type: SnapType;
   targetName: string;
   distanceToRay: number;
+  axisLabel?: 'X' | 'Y' | 'Z';
+  guideSegment?: [[number, number, number], [number, number, number]];
 }
 
 export interface MeasurementRecord {

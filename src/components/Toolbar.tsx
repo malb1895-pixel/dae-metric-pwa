@@ -121,7 +121,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           type="button"
           className={`tool-btn ${snapEnabled ? 'is-snap-on' : ''}`}
           aria-pressed={snapEnabled}
-          title="Ajuste automático a vértices, aristas y superficie"
+          title="Ajuste automático a esquinas, bordes, centros, ejes y caras"
           onClick={onToggleSnap}
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
