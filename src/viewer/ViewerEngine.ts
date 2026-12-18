@@ -392,6 +392,13 @@ export class ViewerEngine {
     }
   }
 
+  setTouchSingleFingerOrbit(enabled: boolean): void {
+    this.controls.touches = {
+      ONE: enabled ? THREE.TOUCH.ROTATE : null,
+      TWO: THREE.TOUCH.DOLLY_PAN
+    };
+  }
+
   rotateStationary(deltaX: number, deltaY: number): void {
     if (this.cameraMode !== 'stationary') return;
     const sensitivity = 0.0038;
@@ -611,7 +618,11 @@ export class ViewerEngine {
         this.addGuideLine(this.proposedStartSnap);
       }
       const pA = new THREE.Vector3(...this.proposedStartSnap.point);
-      const markerA = new THREE.Mesh(this.markerSphereGeo, this.markerMatA);
+      const startMat = this.proposedEndSnap ? this.markerMatA : this.hoverMat;
+      if (!this.proposedEndSnap) {
+        this.hoverMat.color.setHex(SNAP_COLORS[this.proposedStartSnap.type]);
+      }
+      const markerA = new THREE.Mesh(this.markerSphereGeo, startMat);
       markerA.position.copy(pA);
       markerA.renderOrder = 1000;
       markerA.userData.isDynamicMarker = true;

@@ -59,7 +59,7 @@ const SNAP_HEX: Record<SnapType, string> = {
   surface: '#6366f1'
 };
 
-const TOUCH_MEASURE_OFFSET_Y = 76;
+const TOUCH_MEASURE_OFFSET_Y = 84;
 
 function formatSnapLabel(snap: SnapResult): string {
   if (snap.type === 'axis' && snap.axisLabel) {
@@ -222,6 +222,12 @@ export const ViewportCanvas = React.forwardRef<
   }, [pendingPointA]);
 
   useEffect(() => {
+    engineRef.current?.setTouchSingleFingerOrbit(
+      !(mode === 'measure' && measureDragEnabled)
+    );
+  }, [mode, measureDragEnabled]);
+
+  useEffect(() => {
     if (mode !== 'measure') {
       setHoverSnap(null);
       setHoverScreen(null);
@@ -243,36 +249,109 @@ export const ViewportCanvas = React.forwardRef<
     >()
   );
   const wasMultiTouch = useRef(false);
-  const measureDragState = useRef<{
+  const touchAimState = useRef<{
     active: boolean;
     pointerId: number;
-    startSnap: SnapResult | null;
-    endSnap: SnapResult | null;
-    dragged: boolean;
+    stage: 'start' | 'end';
+    currentSnap: SnapResult | null;
   }>({
     active: false,
     pointerId: -1,
-    startSnap: null,
-    endSnap: null,
-    dragged: false
+    stage: 'start',
+    currentSnap: null
   });
   const lastPinchDist = useRef<number | null>(null);
 
-  const resetMeasureDrag = () => {
-    measureDragState.current = {
+  const resetTouchAim = () => {
+    touchAimState.current = {
       active: false,
       pointerId: -1,
-      startSnap: null,
-      endSnap: null,
-      dragged: false
+      stage: 'start',
+      currentSnap: null
     };
     setProposedStart(null);
     setProposedEnd(null);
+    setHoverSnap(null);
     setDragBadgeText(null);
     setDragBadgePos(null);
     setTouchGuide(null);
     engineRef.current?.setProposedMeasurement(null, null);
+    engineRef.current?.setHoverSnap(null);
     engineRef.current?.setControlsEnabled(true);
+  };
+
+  const updateAimSample = (
+    e: React.PointerEvent<HTMLDivElement>,
+    stage: 'start' | 'end'
+  ) => {
+    const engine = engineRef.current;
+    const container = containerRef.current;
+    if (!engine || !container) return;
+
+    const rect = container.getBoundingClientRect();
+    const { sampleX, sampleY, isTouchOffset } = getMeasureSamplePos(
+      e.clientX,
+      e.clientY,
+      e.pointerType,
+      rect
+    );
+    const radius = e.pointerType === 'mouse' ? 16 : 30;
+    const refPoint = stage === 'end' ? pendingPointARef.current : null;
+    const snap = engine.snapAtClientPos(
+      sampleX,
+      sampleY,
+      snapRef.current,
+      radius,
+      refPoint
+    );
+    touchAimState.current.currentSnap = snap;
+    if (!snap) return;
+
+    if (stage === 'start') {
+      setProposedStart(snap);
+      setProposedEnd(null);
+      setHoverSnap(null);
+      engine.setProposedMeasurement(snap, null);
+      engine.setHoverSnap(null);
+      setDragBadgeText(`Punto inicial: ${formatSnapLabel(snap)}`);
+    } else {
+      setProposedStart(null);
+      setProposedEnd(null);
+      engine.setProposedMeasurement(null, null);
+      setHoverSnap(snap);
+      engine.setHoverSnap(snap);
+      if (pendingPointARef.current) {
+        const distM = Math.hypot(
+          snap.point[0] - pendingPointARef.current[0],
+          snap.point[1] - pendingPointARef.current[1],
+          snap.point[2] - pendingPointARef.current[2]
+        );
+        setDragBadgeText(
+          `Punto final: ${formatSnapLabel(snap)} · ${formatLengthCompact(
+            distM,
+            unitRef.current
+          )}`
+        );
+      } else {
+        setDragBadgeText(`Punto final: ${formatSnapLabel(snap)}`);
+      }
+    }
+
+    const proj = engine.projectWorldPoint(snap.point);
+    const targetX = proj.visible ? proj.x : sampleX - rect.left;
+    const targetY = proj.visible ? proj.y : sampleY - rect.top;
+    setDragBadgePos({ x: targetX, y: targetY });
+    if (isTouchOffset) {
+      setTouchGuide({
+        fingerX: e.clientX - rect.left,
+        fingerY: e.clientY - rect.top,
+        targetX,
+        targetY,
+        snapType: snap.type
+      });
+    } else {
+      setTouchGuide(null);
+    }
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -286,8 +365,8 @@ export const ViewportCanvas = React.forwardRef<
 
     if (activePointers.current.size > 1) {
       wasMultiTouch.current = true;
-      if (measureDragState.current.active) {
-        resetMeasureDrag();
+      if (touchAimState.current.active) {
+        resetTouchAim();
       }
       if (cameraModeRef.current === 'stationary' && activePointers.current.size === 2) {
         const pts = Array.from(activePointers.current.values());
@@ -302,60 +381,28 @@ export const ViewportCanvas = React.forwardRef<
     const engine = engineRef.current;
     if (!engine) return;
 
-    // Touch / pen drag-to-measure (or Shift+drag on mouse)
-    const shouldStartDragMeasure =
+    // Touch / pen 2-step aim-to-measure (or Shift+drag on mouse)
+    const shouldStartAimMeasure =
       modeRef.current === 'measure' &&
       measureDragRef.current &&
       !placingRef.current &&
       (e.pointerType !== 'mouse' || (e.button === 0 && e.shiftKey));
 
-    if (shouldStartDragMeasure && containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      const { sampleX, sampleY, isTouchOffset } = getMeasureSamplePos(
-        e.clientX,
-        e.clientY,
-        e.pointerType,
-        rect
-      );
-      onStartMeasurementDragRef.current?.();
-      const radius = e.pointerType === 'mouse' ? 16 : 30;
-      const snap = engine.snapAtClientPos(
-        sampleX,
-        sampleY,
-        snapRef.current,
-        radius,
-        null
-      );
-      if (snap) {
-        engine.setControlsEnabled(false);
-        measureDragState.current = {
-          active: true,
-          pointerId: e.pointerId,
-          startSnap: snap,
-          endSnap: null,
-          dragged: false
-        };
-        setProposedStart(snap);
-        setProposedEnd(null);
-        engine.setProposedMeasurement(snap, null);
-
-        const proj = engine.projectWorldPoint(snap.point);
-        const targetX = proj.visible ? proj.x : sampleX - rect.left;
-        const targetY = proj.visible ? proj.y : sampleY - rect.top;
-        setDragBadgePos({ x: targetX, y: targetY });
-        setDragBadgeText(`Inicio: ${formatSnapLabel(snap)}`);
-        if (isTouchOffset) {
-          setTouchGuide({
-            fingerX: e.clientX - rect.left,
-            fingerY: e.clientY - rect.top,
-            targetX,
-            targetY,
-            snapType: snap.type
-          });
-        } else {
-          setTouchGuide(null);
-        }
+    if (shouldStartAimMeasure && containerRef.current) {
+      const stage: 'start' | 'end' = pendingPointARef.current ? 'end' : 'start';
+      if (stage === 'start') {
+        onStartMeasurementDragRef.current?.();
       }
+      if (e.pointerType === 'mouse') {
+        engine.setControlsEnabled(false);
+      }
+      touchAimState.current = {
+        active: true,
+        pointerId: e.pointerId,
+        stage,
+        currentSnap: null
+      };
+      updateAimSample(e, stage);
     }
   };
 
@@ -393,75 +440,13 @@ export const ViewportCanvas = React.forwardRef<
         return;
       }
 
-      // Active finger-drag measurement proposal
+      // Active 2-step touch/pen offset aiming
       if (
-        measureDragState.current.active &&
-        measureDragState.current.pointerId === e.pointerId &&
+        touchAimState.current.active &&
+        touchAimState.current.pointerId === e.pointerId &&
         engine
       ) {
-        if (totalDist > 8 && containerRef.current) {
-          measureDragState.current.dragged = true;
-          const rect = containerRef.current.getBoundingClientRect();
-          const { sampleX, sampleY, isTouchOffset } = getMeasureSamplePos(
-            e.clientX,
-            e.clientY,
-            e.pointerType,
-            rect
-          );
-          const radius = e.pointerType === 'mouse' ? 16 : 30;
-          const snap = engine.snapAtClientPos(
-            sampleX,
-            sampleY,
-            snapRef.current,
-            radius,
-            measureDragState.current.startSnap?.point ?? null
-          );
-          if (snap && measureDragState.current.startSnap) {
-            measureDragState.current.endSnap = snap;
-            setProposedEnd(snap);
-            engine.setProposedMeasurement(measureDragState.current.startSnap, snap);
-            const proj = engine.projectWorldPoint(snap.point);
-            const targetX = proj.visible ? proj.x : sampleX - rect.left;
-            const targetY = proj.visible ? proj.y : sampleY - rect.top;
-            const distM = Math.hypot(
-              snap.point[0] - measureDragState.current.startSnap.point[0],
-              snap.point[1] - measureDragState.current.startSnap.point[1],
-              snap.point[2] - measureDragState.current.startSnap.point[2]
-            );
-            setDragBadgeText(
-              `Fin: ${formatSnapLabel(snap)} · ${formatLengthCompact(
-                distM,
-                unitRef.current
-              )}`
-            );
-            setDragBadgePos({ x: targetX, y: targetY });
-            if (isTouchOffset) {
-              setTouchGuide({
-                fingerX: e.clientX - rect.left,
-                fingerY: e.clientY - rect.top,
-                targetX,
-                targetY,
-                snapType: snap.type
-              });
-            } else {
-              setTouchGuide(null);
-            }
-          } else {
-            const targetX = sampleX - rect.left;
-            const targetY = sampleY - rect.top;
-            setDragBadgeText('Arrastra sobre el modelo para proponer fin…');
-            setDragBadgePos({ x: targetX, y: targetY });
-            if (isTouchOffset) {
-              setTouchGuide({
-                fingerX: e.clientX - rect.left,
-                fingerY: e.clientY - rect.top,
-                targetX,
-                targetY,
-                snapType: 'surface'
-              });
-            }
-          }
-        }
+        updateAimSample(e, touchAimState.current.stage);
         return;
       }
 
@@ -484,7 +469,7 @@ export const ViewportCanvas = React.forwardRef<
       modeRef.current === 'measure' &&
       activePointers.current.size <= 1 &&
       e.pointerType === 'mouse' &&
-      !measureDragState.current.active
+      !touchAimState.current.active
     ) {
       const snap = engine.snapAtClientPos(
         e.clientX,
@@ -517,27 +502,30 @@ export const ViewportCanvas = React.forwardRef<
       lastPinchDist.current = null;
     }
 
-    // Finish drag-to-measure if active
+    // Finish 2-step touch/pen offset aiming
     if (
-      measureDragState.current.active &&
-      measureDragState.current.pointerId === e.pointerId
+      touchAimState.current.active &&
+      touchAimState.current.pointerId === e.pointerId
     ) {
-      const { dragged, startSnap, endSnap } = measureDragState.current;
-      resetMeasureDrag();
+      const { stage, currentSnap } = touchAimState.current;
+      resetTouchAim();
+      if (remaining === 0) wasMultiTouch.current = false;
 
-      if (dragged && startSnap && endSnap) {
-        const dist = Math.hypot(
-          endSnap.point[0] - startSnap.point[0],
-          endSnap.point[1] - startSnap.point[1],
-          endSnap.point[2] - startSnap.point[2]
-        );
-        if (dist > 0.0005) {
-          onCompleteMeasurementRef.current(startSnap, endSnap);
-          if (remaining === 0) wasMultiTouch.current = false;
-          return;
+      if (currentSnap) {
+        if (stage === 'start') {
+          onMeasureTapRef.current(currentSnap);
+        } else if (pendingPointARef.current) {
+          const dist = Math.hypot(
+            currentSnap.point[0] - pendingPointARef.current[0],
+            currentSnap.point[1] - pendingPointARef.current[1],
+            currentSnap.point[2] - pendingPointARef.current[2]
+          );
+          if (dist > 0.0005) {
+            onMeasureTapRef.current(currentSnap);
+          }
         }
       }
-      // Short tap on touch falls through cleanly to 2-tap measure below
+      return;
     }
 
     const isSingleTap =
@@ -578,8 +566,8 @@ export const ViewportCanvas = React.forwardRef<
 
   const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     activePointers.current.delete(e.pointerId);
-    if (measureDragState.current.pointerId === e.pointerId) {
-      resetMeasureDrag();
+    if (touchAimState.current.pointerId === e.pointerId) {
+      resetTouchAim();
     }
     if (activePointers.current.size < 2) {
       lastPinchDist.current = null;
@@ -590,7 +578,7 @@ export const ViewportCanvas = React.forwardRef<
   };
 
   const handlePointerLeave = () => {
-    if (modeRef.current === 'measure' && !measureDragState.current.active) {
+    if (modeRef.current === 'measure' && !touchAimState.current.active) {
       setHoverSnap(null);
       setHoverScreen(null);
       engineRef.current?.setHoverSnap(null);
@@ -678,10 +666,27 @@ export const ViewportCanvas = React.forwardRef<
             <circle
               cx={touchGuide.fingerX}
               cy={touchGuide.fingerY}
-              r={12}
-              fill="rgba(15, 23, 42, 0.14)"
-              stroke="rgba(255, 255, 255, 0.85)"
-              strokeWidth={1.5}
+              r={13}
+              fill="rgba(15, 23, 42, 0.2)"
+              stroke="rgba(15, 23, 42, 0.72)"
+              strokeWidth={2}
+            />
+            <circle
+              cx={touchGuide.fingerX}
+              cy={touchGuide.fingerY}
+              r={11.5}
+              fill="none"
+              stroke="rgba(255, 255, 255, 0.9)"
+              strokeWidth={1.2}
+            />
+            <line
+              x1={touchGuide.fingerX}
+              y1={touchGuide.fingerY}
+              x2={touchGuide.targetX}
+              y2={touchGuide.targetY}
+              stroke="rgba(15, 23, 42, 0.72)"
+              strokeWidth={3}
+              strokeDasharray="4 4"
             />
             <line
               x1={touchGuide.fingerX}
@@ -691,6 +696,46 @@ export const ViewportCanvas = React.forwardRef<
               stroke="#ffffff"
               strokeWidth={1.5}
               strokeDasharray="4 4"
+            />
+            <circle
+              cx={touchGuide.targetX}
+              cy={touchGuide.targetY}
+              r={10}
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth={4}
+            />
+            <line
+              x1={touchGuide.targetX - 16}
+              y1={touchGuide.targetY}
+              x2={touchGuide.targetX - 5}
+              y2={touchGuide.targetY}
+              stroke="#ffffff"
+              strokeWidth={3.8}
+            />
+            <line
+              x1={touchGuide.targetX + 5}
+              y1={touchGuide.targetY}
+              x2={touchGuide.targetX + 16}
+              y2={touchGuide.targetY}
+              stroke="#ffffff"
+              strokeWidth={3.8}
+            />
+            <line
+              x1={touchGuide.targetX}
+              y1={touchGuide.targetY - 16}
+              x2={touchGuide.targetX}
+              y2={touchGuide.targetY - 5}
+              stroke="#ffffff"
+              strokeWidth={3.8}
+            />
+            <line
+              x1={touchGuide.targetX}
+              y1={touchGuide.targetY + 5}
+              x2={touchGuide.targetX}
+              y2={touchGuide.targetY + 16}
+              stroke="#ffffff"
+              strokeWidth={3.8}
             />
             <circle
               cx={touchGuide.targetX}

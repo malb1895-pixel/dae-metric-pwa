@@ -36,13 +36,13 @@ export const StatusHUD: React.FC<StatusHUDProps> = ({
         </span>
       ) : hasPendingPointA ? (
         <span>
-          <strong>Medición activa:</strong> Toca el segundo punto (B) · <kbd>Esc</kbd> cancela
+          <strong>Medición (Paso 2/2):</strong> Arrastra el dedo (o toca) para ubicar el punto final · <kbd>Esc</kbd> cancela
         </span>
       ) : (
         <span>
-          <strong>Modo Medición:</strong>{' '}
+          <strong>Medición (Paso 1/2):</strong>{' '}
           {measureDragEnabled
-            ? 'Arrastra el dedo (o Shift+arrastra / 2 clics) para proponer inicio y fin'
+            ? 'Arrastra el dedo para ubicar el punto inicial y suelta; luego arrastra al punto final'
             : 'Toca dos puntos sobre el modelo'}{' '}
           · {snapEnabled ? 'Imán: esquinas, bordes, centros, ejes y caras' : 'Superficie libre'}
         </span>
